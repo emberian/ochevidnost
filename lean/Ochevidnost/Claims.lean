@@ -135,7 +135,10 @@ private def restatement (carrier : Term) : Reader Term := do
   let p ← elabTerm first (some (mkSort .zero))
   let q ← elabTerm second (some (mkSort .zero))
   unless ← Meta.isDefEq p q do
-    throwError "the stated inclusions disagree with the verbal membership criterion"
+    -- «оба» has no preferred enumeration order.
+    let swapped ← elabTerm (← `($lhs' ↔ $b ∧ $a)) (some (mkSort .zero))
+    unless ← Meta.isDefEq p swapped do
+      throwError "the stated inclusions disagree with the verbal membership criterion"
   return second
 
 /-- «либо только A, либо только B» requires each alternative to exclude
@@ -192,6 +195,10 @@ variable (T U V : Set Nat)
 /-- error: expected an agreeing quantified subject, found «каждый множество» -/
 #guard_msgs (error, drop info) in
 #check утверждение (Nat) "Каждый множество содержит $T$ в качестве подмножества."
+
+example :
+    (утверждение (Nat) "Равенство $U = V$ понимается как равенство, т. е. оно означает, что любой элемент множества $U$ принадлежит $V$, и наоборот. Иначе говоря, равенство $U = V$ равносильно тому, что выполнены оба включения: $V ⊂ U$ и $U ⊂ V$.") ↔
+    (U = V ↔ relation V U ∧ relation U V) := Iff.rfl
 
 /-- error: the stated inclusions disagree with the verbal membership criterion -/
 #guard_msgs (error, drop info) in
