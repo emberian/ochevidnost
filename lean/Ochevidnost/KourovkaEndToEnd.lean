@@ -140,6 +140,12 @@ open KourovkaRu
 /- With the exponent-sum homomorphism made trivial, a letter to the first power
 would lie in the preimage of 2ℤ although 2 does not divide 1. -/
 #tooth power_mem by mutation degree := fun {_} => 1
+  refuted by
+    intro h
+    have m : FreeGroup.of PUnit.unit ^ 1 ∈ Subgroup.comap
+        (1 : FreeGroup PUnit.{u_1 + 1} →* Multiplicative ℤ)
+        (AddSubgroup.zmultiples (2 : ℤ)).toSubgroup := by simp
+    exact absurd ((h PUnit.unit 1 2).mp m) (by decide)
 
 end KourovkaTeeth
 
