@@ -76,10 +76,60 @@ theorem endToEnd_11_115_normal_variant_iff_en :
 section ArnoldTeeth
 open ArnoldRu
 
+/-- Editorial: corners of a tetrahedron whose opposite edges `01` and `23` have lengths 1 and 5. -/
+private def unevenCorners (i : Fin 4) : Space :=
+  WithLp.toLp 2 (![![0,0,0], ![1,0,0], ![0,3,0], ![0,0,4]] i)
+
+private def unevenTetrahedron : Tetrahedron where
+  points := unevenCorners
+  independent := by
+    apply (affineIndependent_iff_of_fintype ℝ unevenCorners).2
+    intro w hw hv i
+    rw [Finset.weightedVSub_eq_linear_combination _ hw] at hv
+    simp only [Fin.sum_univ_four] at hw hv
+    have coords (j : Fin 3) := congrArg (fun v : Space => v j) hv
+    have h₀ := coords 0
+    have h₁ := coords 1
+    have h₂ := coords 2
+    simp [unevenCorners, PiLp.add_apply, PiLp.smul_apply] at h₀ h₁ h₂
+    fin_cases i
+    · change w 0 = 0; linarith
+    · change w 1 = 0; linarith
+    · change w 2 = 0; linarith
+    · change w 3 = 0; linarith
+
+private theorem uneven_not_opposite : ¬ OppositeEdges unevenTetrahedron := by
+  intro h
+  have e := congrArg (fun r : ℝ => r ^ 2) (h 1)
+  simp only [Equiv.Perm.coe_one, id_eq, EuclideanSpace.dist_eq] at e
+  rw [Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)] at e
+  norm_num [unevenTetrahedron, unevenCorners, Fin.sum_univ_three] at e
+
+-- Without the hypothesis the theorem would hold of every tetrahedron, and it fails for this one.
 #tooth Arnold_1958_2 by mutation EqualAreas := fun _ => True
+  refuted by
+    intro h
+    exact uneven_not_opposite (h unevenTetrahedron trivial).1
+
+-- The regular tetrahedron has equal face areas, so the hypothesis is satisfiable and the
+-- mutated conclusion is false of it.
 #tooth Arnold_1958_2 by mutation OppositeEdges := fun _ => False
+  refuted by
+    intro h
+    obtain ⟨s, _, areas⟩ := Arnold_1958_2_hypotheses_satisfiable
+    exact (h s areas).1
+
 #tooth equal_opposite_of_heron by mutation heron := fun _ _ _ => 0
+  refuted by
+    intro h
+    have e := (h (p := 1) (q := 1) (u := 1) (v := 0) (w := 0) (t := 0) rfl rfl (by norm_num)).1
+    norm_num at e
+
+-- For the list [1, 1] the mutated difference is 2.
 #tooth «Арнольд_36» by mutation cubeDifference := fun xs => xs.sum ^ 2 - (xs.map (· ^ 2)).sum
+  refuted by
+    intro h
+    exact absurd (h [1, 1]) (by decide)
 
 end ArnoldTeeth
 
