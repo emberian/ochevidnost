@@ -3,7 +3,7 @@
 //! lexicon updates on definitions, and explicit participial-attachment ambiguity checks.
 
 use crate::ast::*;
-use crate::lexer::{tokenize, MathExpr, MathFormula, MathNode, RelOp, Token};
+use crate::lexer::{parse_math_span_with_subset, tokenize, MathExpr, MathFormula, MathNode, RelOp, Token};
 use crate::lexicon::{DynamicEnv, NotionKind};
 use crate::morph::{preposition_cases, Agr, CaseMask, GenderMask, NumMask, Pos};
 
@@ -403,12 +403,31 @@ impl Parser {
             self.expect_word("называем")?;
             let target_var = self.parse_single_math_ident()?;
             let definiendum_instr = self.parse_np(CaseMask::INSTR)?;
-            let sym_formula = if self.eat_word("и") && self.eat_word("пишем") {
-                Some(self.parse_math_formula_token()?)
+            let sym_formula = if self.eat_word("и") {
+                self.expect_word("пишем")?;
+                let Some(Token::Math { raw, .. }) = self.peek() else {
+                    return Err(format!("line {line}: expected relation after пишем"));
+                };
+                let MathNode::Formula(formula) = parse_math_span_with_subset(raw, RelOp::DeclaredSubset)? else {
+                    return Err(format!("line {line}: expected binary notation after пишем"));
+                };
+                self.pos += 1;
+                Some(formula)
             } else {
                 None
             };
             self.expect_dot()?;
+            if matches!(sym_formula, Some(MathFormula::Rel(RelOp::DeclaredSubset, _, _))) {
+                // Math spans were tokenized before the Russian definition was parsed.
+                // Reinterpret just the ambiguous glyph, and only after its declaration.
+                for token in &mut self.tokens[self.pos..] {
+                    if let Token::Math { raw, parsed, .. } = token {
+                        if raw.contains('⊂') || raw.contains("\\subset") {
+                            *parsed = parse_math_span_with_subset(raw, RelOp::DeclaredSubset)?;
+                        }
+                    }
+                }
+            }
             self.env.register_notion(
                 &definiendum_instr.adjectives,
                 &definiendum_instr.head_lemma,
