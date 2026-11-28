@@ -161,6 +161,7 @@ impl Parser {
                     Token::Word { surface, .. } => words.push(surface),
                     Token::Math { raw, .. } => words.push(format!("${raw}$")),
                     Token::Dot(_) => words.push(".".to_string()),
+                    Token::Question(_) => words.push("?".to_string()),
                     Token::Comma(_) => words.push(",".to_string()),
                     Token::Colon(_) => words.push(":".to_string()),
                     Token::Semicolon(_) => words.push(";".to_string()),

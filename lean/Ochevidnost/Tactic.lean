@@ -16,6 +16,34 @@ set_option autoImplicit false
 
 open Classical Set Finset BigOperators
 
+/-- Fermat's little theorem base 2 for odd primes (`2^(p-1) mod p = 1`). -/
+lemma ochevidno_fermat_two (p : ℕ) (hp : Nat.Prime p) (hodd : Odd p) :
+    2 ^ (p - 1) % p = 1 := by
+  have hp2 : p ≠ 2 := by
+    rintro rfl
+    rcases hodd with ⟨k, hk⟩
+    omega
+  have hcop : Nat.Coprime 2 p := (Nat.coprime_primes Nat.prime_two hp).mpr hp2.symm
+  have hmod := Nat.ModEq.pow_card_sub_one_eq_one hp hcop
+  have hp1 : 1 < p := hp.one_lt
+  simpa [Nat.ModEq, Nat.mod_eq_of_lt hp1] using hmod
+
+/-- Cube of sum minus sum of cubes of any finite tuple of integers is divisible by 3. -/
+lemma ochevidno_cube_sum_sub_sum_cubes_dvd_three (n : ℕ) (x : Fin n → ℤ) :
+    (3 : ℤ) ∣ ((∑ k : Fin n, x k) ^ 3 - ∑ k : Fin n, (x k) ^ 3) := by
+  have h_finset : ∀ (s : Finset (Fin n)), (3 : ℤ) ∣ ((∑ k ∈ s, x k) ^ 3 - ∑ k ∈ s, (x k) ^ 3) := by
+    intro s
+    induction s using Finset.induction_on with
+    | empty => simp
+    | @insert a s ha ih =>
+      rw [Finset.sum_insert ha, Finset.sum_insert ha]
+      have h_alg : (x a + ∑ k ∈ s, x k) ^ 3 - ((x a) ^ 3 + ∑ k ∈ s, (x k) ^ 3) =
+          (((∑ k ∈ s, x k) ^ 3 - ∑ k ∈ s, (x k) ^ 3)) +
+            3 * (x a * (∑ k ∈ s, x k) * (x a + ∑ k ∈ s, x k)) := by ring
+      rw [h_alg]
+      exact dvd_add ih (dvd_mul_right 3 _)
+  exact h_finset Finset.univ
+
 /-- Budgeted `очевидно` (`ochevidno`) tactic portfolio for textbook-granularity steps.
     Every branch ends with `done` (or an exact term) so non-finishing tactics never
     shadow later branches in `first`. -/
@@ -29,6 +57,8 @@ macro "ochevidno" : tactic =>
     | (ring_nf; done)
     | exact abs_sub_comm _ _
     | exact abs_sub_le _ _ _
+    | exact ochevidno_fermat_two _ (by assumption) (by assumption)
+    | exact ochevidno_cube_sum_sub_sum_cubes_dvd_three _ _
     | (rw [abs_eq_zero, sub_eq_zero])
     | (split_ifs <;> simp_all <;> done)
     | (intro _; positivity; done)

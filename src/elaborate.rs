@@ -1143,6 +1143,9 @@ impl<'a> Elaborator<'a> {
                 let ss: Vec<_> = items.iter().map(|i| self.render_expr_lean(i)).collect();
                 format!("({})", ss.join(", "))
             }
+            MathExpr::Bracket(a, b) => {
+                format!("⁅{}, {}⁆", self.render_expr_lean(a), self.render_expr_lean(b))
+            }
             MathExpr::EllipsisTuple { first, last } => {
                 format!(
                     "/* tuple {} .. {} */",
@@ -1179,6 +1182,7 @@ impl<'a> Elaborator<'a> {
                     BinOp::Sub => format!("({la} - {lb})"),
                     BinOp::Mul => format!("({la} * {lb})"),
                     BinOp::Div => format!("({la} / {lb})"),
+                    BinOp::Mod => format!("({la} % {lb})"),
                     BinOp::Pow => format!("({la} ^ {lb})"),
                     BinOp::Union => format!("({la} ∪ {lb})"),
                     BinOp::Inter => format!("({la} ∩ {lb})"),
@@ -1347,6 +1351,7 @@ impl<'a> Elaborator<'a> {
                     RelOp::Le => format!("{la} ≤ {lb}"),
                     RelOp::Gt => format!("{la} > {lb}"),
                     RelOp::Ge => format!("{la} ≥ {lb}"),
+                    RelOp::Dvd => format!("{la} ∣ {lb}"),
                     RelOp::Mem => format!("{la} ∈ {lb}"),
                     RelOp::NotMem => format!("{la} ∉ {lb}"),
                     RelOp::Ni => format!("{lb} ∈ {la}"),

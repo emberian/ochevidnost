@@ -22,6 +22,7 @@ pub enum Token {
     Semicolon(usize),
     Colon(usize),
     Dot(usize),
+    Question(usize),
     Dash(usize),
     Qed(usize),
 }
@@ -40,6 +41,7 @@ impl Token {
             | Token::Semicolon(line)
             | Token::Colon(line)
             | Token::Dot(line)
+            | Token::Question(line)
             | Token::Dash(line)
             | Token::Qed(line) => *line,
         }
@@ -62,6 +64,7 @@ pub enum BinOp {
     Sub,
     Mul,
     Div,
+    Mod,
     Pow,
     Union,
     Inter,
@@ -78,6 +81,7 @@ pub enum RelOp {
     Le,
     Gt,
     Ge,
+    Dvd,
     Mem,
     NotMem,
     Ni,
@@ -99,6 +103,7 @@ pub enum MathExpr {
     },
     Subscript(Box<MathExpr>, Box<MathExpr>),
     Tuple(Vec<MathExpr>),
+    Bracket(Box<MathExpr>, Box<MathExpr>),
     EllipsisTuple {
         first: Box<MathExpr>,
         last: Box<MathExpr>,
@@ -167,6 +172,10 @@ impl MathExpr {
                 for e in es {
                     e.collect_vars(out);
                 }
+            }
+            MathExpr::Bracket(a, b) => {
+                a.collect_vars(out);
+                b.collect_vars(out);
             }
             MathExpr::EllipsisTuple { first, last } => {
                 first.collect_vars(out);
@@ -412,6 +421,11 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, String> {
                 i += 1;
                 continue;
             }
+            '?' => {
+                tokens.push(Token::Question(line));
+                i += 1;
+                continue;
+            }
             '§' => {
                 tokens.push(Token::Word {
                     surface: "§".to_string(),
@@ -476,6 +490,7 @@ enum MTok {
     Minus,
     Star,
     Slash,
+    Bmod,
     Caret,
     Underscore,
     Sqrt,
@@ -564,6 +579,31 @@ fn lex_math(s: &str) -> Result<Vec<MTok>, String> {
                 "bigcup" => out.push(MTok::BigUnion),
                 "bigcap" => out.push(MTok::BigInter),
                 "cases" => out.push(MTok::Cases),
+                "bmod" | "mod" => out.push(MTok::Bmod),
+                "mid" => out.push(MTok::Rel(RelOp::Dvd)),
+                "sin" => out.push(MTok::Ident("sin".to_string())),
+                "cos" => out.push(MTok::Ident("cos".to_string())),
+                "operatorname" => {
+                    while i < cs.len() && cs[i].is_whitespace() {
+                        i += 1;
+                    }
+                    if i < cs.len() && cs[i] == '{' {
+                        i += 1;
+                        let mut op_name = String::new();
+                        while i < cs.len() && cs[i] != '}' {
+                            if !cs[i].is_whitespace() {
+                                op_name.push(cs[i]);
+                            }
+                            i += 1;
+                        }
+                        if i < cs.len() && cs[i] == '}' {
+                            i += 1;
+                        }
+                        out.push(MTok::Ident(op_name));
+                    } else {
+                        return Err("expected `{...}` after \\operatorname".to_string());
+                    }
+                }
                 "cup" => out.push(MTok::Union),
                 "cap" => out.push(MTok::Inter),
                 "setminus" | "\\" => out.push(MTok::Setminus),
@@ -594,7 +634,7 @@ fn lex_math(s: &str) -> Result<Vec<MTok>, String> {
                 "ne" | "neq" => out.push(MTok::Rel(RelOp::Ne)),
                 "cdot" => out.push(MTok::Star),
                 "dots" | "ldots" => out.push(MTok::Ellipsis),
-                "to" | "rightarrow" => out.push(MTok::Arrow),
+                "to" | "rightarrow" | "mapsto" => out.push(MTok::Arrow),
                 "iff" | "Leftrightarrow" => out.push(MTok::Iff),
                 "implies" | "Rightarrow" => out.push(MTok::Imp),
                 "land" => out.push(MTok::And),
@@ -932,6 +972,7 @@ impl MParser {
             let op = match self.peek() {
                 Some(MTok::Star) => BinOp::Mul,
                 Some(MTok::Slash) => BinOp::Div,
+                Some(MTok::Bmod) => BinOp::Mod,
                 _ => break,
             };
             self.next();
@@ -950,6 +991,7 @@ impl MParser {
             let op = match self.peek() {
                 Some(MTok::Star) => BinOp::Mul,
                 Some(MTok::Slash) => BinOp::Div,
+                Some(MTok::Bmod) => BinOp::Mod,
                 _ => break,
             };
             if matches!(
@@ -1184,16 +1226,21 @@ impl MParser {
                 }
                 cur = MathExpr::Subscript(Box::new(cur), Box::new(sub));
             } else if self.eat(&MTok::LParen) {
+                let mut prefix_args = Vec::new();
                 let fn_name = match &cur {
                     MathExpr::Ident(s) => s.clone(),
                     MathExpr::Subscript(base, sub) => match (&**base, &**sub) {
+                        (MathExpr::Ident(b), sub_e) if b == "GL" || b == "SL" => {
+                            prefix_args.push(sub_e.clone());
+                            b.clone()
+                        }
                         (MathExpr::Ident(b), MathExpr::Number(k)) => format!("{b}_{k}"),
                         (MathExpr::Ident(b), MathExpr::Ident(k)) => format!("{b}_{k}"),
                         _ => return Err("unsupported subscripted function head".to_string()),
                     },
                     _ => return Err("function call requires identifier head".to_string()),
                 };
-                let mut args = Vec::new();
+                let mut args = prefix_args;
                 if !self.eat(&MTok::RParen) {
                     loop {
                         args.push(self.parse_expr()?);
@@ -1204,6 +1251,14 @@ impl MParser {
                     self.expect(&MTok::RParen)?;
                 }
                 cur = MathExpr::App(fn_name, args);
+            } else if matches!(&cur, MathExpr::Ident(op) if matches!(op.as_str(), "Aut" | "Im" | "Re" | "sin" | "cos"))
+                && matches!(self.peek(), Some(MTok::Ident(_) | MTok::RealSym))
+            {
+                let MathExpr::Ident(op_name) = cur else {
+                    unreachable!();
+                };
+                let arg = self.parse_atom()?;
+                cur = MathExpr::App(op_name, vec![arg]);
             } else {
                 break;
             }
@@ -1221,6 +1276,13 @@ impl MParser {
                 let inner = self.parse_expr()?;
                 self.expect(&MTok::Pipe)?;
                 Ok(MathExpr::Abs(Box::new(inner)))
+            }
+            Some(MTok::LBrack) => {
+                let first = self.parse_expr()?;
+                self.expect(&MTok::Comma)?;
+                let second = self.parse_expr()?;
+                self.expect(&MTok::RBrack)?;
+                Ok(MathExpr::Bracket(Box::new(first), Box::new(second)))
             }
             Some(MTok::LParen) => {
                 let first = self.parse_expr()?;
