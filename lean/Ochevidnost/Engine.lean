@@ -18,7 +18,7 @@ private def inDocument (env : Environment) (name : Name) : Bool :=
 is a new layer, even if it also occurs independently in this goal. -/
 private def unfoldLayer (e : Expr) : MetaM Expr := do
   let env ← getEnv
-  Core.transform e fun sub => do
+  Core.transform (← instantiateMVars e) fun sub => do
     let some n := sub.getAppFn.constName? | return .continue
     unless inDocument env n do return .continue
     let some (.defnInfo _) := env.find? n | return .continue
@@ -38,9 +38,23 @@ private def prepareDocument : TacticM Unit := do
   evalTactic (← `(tactic| try dsimp (config := {zetaDelta := true}) only at *))
   evalTactic (← `(tactic| all_goals try split_ifs at *))
 
+/-- Simp and other tactics can package a newly constructed proof as an auxiliary
+declaration. Follow those proof bodies, rejecting references to evidence that
+already existed in the document when the search began. -/
+private partial def citesAmbientProof (before after : Environment) (e : Expr) : MetaM Bool := do
+  for n in e.getUsedConstants do
+    unless inDocument after n do continue
+    let some info := after.find? n | continue
+    if before.contains n then
+      if info.isTheorem then return true
+      if (info matches .defnInfo _ | .opaqueInfo _ | .axiomInfo _) && (← isProp info.type) then return true
+    else if let some value := info.value? (allowOpaque := true) then
+      if ← citesAmbientProof before after value then return true
+  return false
+
 /-- Close a single original goal, honoring the caller's remaining budget as
 well as the local sub-solver budget (in user-facing Lean heartbeats). -/
-private def attempt (goal : MVarId) (budget : Nat) (k : TacticM Unit) : TacticM Bool := do
+private def attempt (before : Environment) (goal : MVarId) (budget : Nat) (k : TacticM Unit) : TacticM Bool := do
   let saved ← saveState
   let start ← IO.getNumHeartbeats
   let remaining ← if (← getMaxHeartbeats) == 0 then pure (budget * 1000)
@@ -55,9 +69,7 @@ private def attempt (goal : MVarId) (budget : Nat) (k : TacticM Unit) : TacticM 
       -- Imported extension tables (e.g. extensionality) can be extended by a
       -- document. Reject any such proof which silently cites a document theorem.
       let proof ← instantiateMVars (mkMVar goal)
-      let env ← getEnv
-      for n in proof.getUsedConstants do
-        if inDocument env n && (env.find? n).any (·.isTheorem) then failure
+      if ← citesAmbientProof before (← getEnv) proof then failure
     return true) fun _ => do
     saved.restore
     -- A sub-solver timeout exhausts its own budget. An interrupt still propagates.
@@ -89,10 +101,10 @@ private def structural : TacticM (Array Solver) := do
       aesop (rule_sets := [-default])
         (config := {enableSimp := false, maxRuleApplications := 24, terminal := true})))]
 
-/-- Ground instances of the absolute-value order law. Only triangles whose three
-absolute differences already occur are relevant. In particular this does not
-enumerate arbitrary terms of the carrier. -/
-private def absOrderFacts : TacticM Unit := withMainContext do
+/-- Instantiate order laws on observed scalar subterms. Only absolute differences
+whose three edges already occur and square roots actually in the problem can
+contribute facts. -/
+private def orderFacts : TacticM Unit := withMainContext do
   let mut expressions := #[← getMainTarget]
   for h in ← getLocalHyps do expressions := expressions.push (← inferType h)
   let edges ← IO.mkRef (#[] : Array (Expr × Expr))
@@ -111,6 +123,11 @@ private def absOrderFacts : TacticM Unit := withMainContext do
   let es ← edges.get
   let rs ← roots.get
   let mut g ← getMainGoal
+  for h in ← getLocalHyps do
+    let ty ← inferType h
+    if ty.isAppOfArity ``LE.le 4 && rs.any (·.appArg! == ty.appArg!) then
+      if let some bound ← observing? (mkAppM ``Real.le_sqrt_of_sq_le #[h]) then
+        g := (← g.note (← mkFreshUserName `h) bound).2
   for (x,y) in es do
     for (y',z) in es do
       if y == y' && es.contains (x,z) then
@@ -158,36 +175,38 @@ private def scalar : TacticM (Array Solver) := do
         | (rw [Finset.sup'_le_iff])) <;>
       intros <;> first | exact abs_sub_le _ _ _ | exact abs_sub_comm _ _ | positivity | ring))]
 
-private def solvePrepared (g : MVarId) (solvers : Array Solver) :
+private def solvePrepared (before : Environment) (g : MVarId) (solvers : Array Solver) :
     TacticM (Option String) := do
   for (label, budget, stx) in solvers do
-    if ← attempt g budget (allGoals (evalTactic stx)) then return some label
+    if ← attempt before g budget (allGoals (evalTactic stx)) then return some label
   return none
 
 private def runRungs (limit : Nat) : TacticM (Option (Nat × String)) := do
+  let before ← getEnv
   let g ← getMainGoal
   let logic ← logical
-  if let some label ← solvePrepared g logic then return some (0, label)
+  if let some label ← solvePrepared before g logic then return some (0, label)
   if limit == 0 then return none
   evalTactic (← `(tactic| intros))
   prepareDocument
   let localRules := logic.push ("local simplification", 1800,
     ← `(tactic| simp_all (config := {zetaDelta := true}) only <;> tauto))
-  if let some label ← solvePrepared g localRules then return some (1, label)
+  if let some label ← solvePrepared before g localRules then return some (1, label)
   if limit == 1 then return none
-  if let some label ← solvePrepared g (← structural) then return some (2, label)
+  if let some label ← solvePrepared before g (← structural) then return some (2, label)
   if limit == 2 then return none
-  if let some label ← solvePrepared g (← scalar) then return some (3, label)
-  if ← attempt g 7500 do
+  if let some label ← solvePrepared before g (← scalar) then return some (3, label)
+  if ← attempt before g 7500 do
       allGoals do
-        absOrderFacts
+        orderFacts
         evalTactic (← `(tactic|
           first
           | (rw [Real.sqrt_le_left (by positivity)]
              simp (disch := positivity) only [add_sq, Real.sq_sqrt]
              nlinarith)
+          | linarith
           | nlinarith))
-  then return some (3, "absolute-value bounds / square-root order / nlinarith")
+  then return some (3, "ground scalar order (linarith / nlinarith)")
   return none
 
 /-- Search the current goal, keeping its proof on success and restoring the entire
