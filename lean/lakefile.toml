@@ -1,6 +1,9 @@
 name = "Ochevidnost"
 defaultTargets = ["Ochevidnost", "VerbatimChapter", "MetricFrontier", "KourovkaQuestions"]
 
+[leanOptions]
+autoImplicit = false
+
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"

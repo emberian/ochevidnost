@@ -103,11 +103,11 @@ example (R : KolmogorovMetricSpace) (x : R) : R.X := x
 theorem nonneg_of_three_axioms (ρ : X → X → ℝ)
     (h₁ : ∀ x y, ρ x y = 0 ↔ x = y) (h₂ : ∀ x y, ρ x y = ρ y x)
     (h₃ : ∀ x y z, ρ x z ≤ ρ x y + ρ y z) (x y : X) : 0 ≤ ρ x y := by
-  frontier_probe "p54.nonneg.bare" lines 14-17
+  frontier_probe "p54.nonneg.bare" expect "----" lines 14-17
   have hxx := (h₁ x x).mpr rfl
   have ht := h₃ x y x
   have hs := h₂ y x
-  frontier_probe "p54.nonneg.expanded" lines 14-17
+  frontier_probe "p54.nonneg.expanded" expect "---3" lines 14-17
   linarith only [hxx, ht, hs]
 
 /-- Editorial bridge. Both directions preserve the distance on the original carrier. -/
@@ -138,13 +138,13 @@ elab "#frontier_question " question:tactic " for " prop:term : command =>
     let g ← mkFreshExprSyntheticOpaqueMVar (← instantiateMVars type)
     discard <| Tactic.run g.mvarId! (evalTactic question)
 
-#frontier_question frontier_probe "p56.ex5.index" lines 56-58 for
+#frontier_question frontier_probe "p56.ex5.index" expect "----" lines 56-58 for
   ∀ n : ℕ, (Finset.univ : Finset (Fin n)).Nonempty
-#frontier_question frontier_probe "p56.ex5.index.guarded" lines 56-58 for
+#frontier_question frontier_probe "p56.ex5.index.guarded" expect "--23" lines 56-58 for
   ∀ (n : ℕ) [NeZero n], (Finset.univ : Finset (Fin n)).Nonempty
-#frontier_question frontier_probe "p56.ex6.domain" lines 61-63 for
+#frontier_question frontier_probe "p56.ex6.domain" expect "----" lines 61-63 for
   ∀ a b : ℝ, (Set.Icc a b).Nonempty
-#frontier_question frontier_probe "p56.ex6.domain.guarded" lines 61-63 for
+#frontier_question frontier_probe "p56.ex6.domain.guarded" expect "----" lines 61-63 for
   ∀ a b : ℝ, a ≤ b → (Set.Icc a b).Nonempty
 
 end Ochevidnost.KFFrontier
@@ -160,21 +160,21 @@ def isolatedDistance {X : Type*} (x y : X) : ℝ := if x = y then 0 else 1
 def isolatedPoints (X : Type*) : KolmogorovMetricOn X where
   ρ := isolatedDistance
   nonneg x y := by
-    frontier_probe "p55.ex1.nonneg" lines 26-29
+    frontier_probe "p55.ex1.nonneg" expect "---3" lines 26-29
     unfold isolatedDistance
     split_ifs <;> norm_num
   eq_zero x y := by
-    frontier_probe "p55.ex1.1" lines 26-29
+    frontier_probe "p55.ex1.1" expect "----" lines 26-29
     unfold isolatedDistance
     split_ifs <;> simp_all
   symm x y := by
-    frontier_probe "p55.ex1.2" lines 26-29
+    frontier_probe "p55.ex1.2" expect "-123" lines 26-29
     by_cases h : x = y
     · subst y
       rfl
     · simp only [isolatedDistance, ite_eq_right h, ite_eq_right (Ne.symm h)]
   triangle x y z := by
-    frontier_probe "p55.ex1.3" lines 26-29
+    frontier_probe "p55.ex1.3" expect "---3" lines 26-29
     unfold isolatedDistance
     split_ifs <;> simp_all
 
@@ -184,16 +184,16 @@ def lineDistance (x y : ℝ) : ℝ := |x - y|
 def realLine : KolmogorovMetricOn ℝ where
   ρ := lineDistance
   nonneg x y := by
-    frontier_probe "p55.ex2.nonneg" lines 30-32
+    frontier_probe "p55.ex2.nonneg" expect "---3" lines 30-32
     exact abs_nonneg _
   eq_zero x y := by
-    frontier_probe "p55.ex2.1" lines 30-32
+    frontier_probe "p55.ex2.1" expect "---3" lines 30-32
     simp only [lineDistance, abs_eq_zero, sub_eq_zero]
   symm x y := by
-    frontier_probe "p55.ex2.2" lines 30-32
+    frontier_probe "p55.ex2.2" expect "---3" lines 30-32
     exact abs_sub_comm _ _
   triangle x y z := by
-    frontier_probe "p55.ex2.3" lines 30-32
+    frontier_probe "p55.ex2.3" expect "---3" lines 30-32
     exact abs_sub_le _ _ _
 
 
@@ -211,19 +211,19 @@ noncomputable def euclideanDist (x y : Fin n → ℝ) : ℝ :=
 
 theorem euclidean_formula (x y : Fin n → ℝ) :
     euclideanDist x y = Real.sqrt (∑ k, (y k - x k) ^ 2) := by
-  frontier_probe "55.3.formula" lines 33-35
+  frontier_probe "55.3.formula" expect "0123" lines 33-35
   rfl
 
 theorem euclidean_radicand (x y : Fin n → ℝ) : 0 ≤ ∑ k, (y k - x k) ^ 2 := by
-  frontier_probe "55.3.radicand" lines 33-35
+  frontier_probe "55.3.radicand" expect "---3" lines 33-35
   positivity
 
 theorem euclidean_nonneg (x y : Fin n → ℝ) : 0 ≤ euclideanDist x y := by
-  frontier_probe "55.3.nonneg" lines 33-35
+  frontier_probe "55.3.nonneg" expect "---3" lines 33-35
   exact Real.sqrt_nonneg _
 
 theorem euclidean_eq_zero (x y : Fin n → ℝ) : euclideanDist x y = 0 ↔ x = y := by
-  frontier_probe "55.3.zero" lines 35-35
+  frontier_probe "55.3.zero" expect "---3" lines 35-35
   rw [euclideanDist, Real.sqrt_eq_zero (euclidean_radicand x y),
     Finset.sum_eq_zero_iff_of_nonneg (fun k _ => sq_nonneg (y k - x k))]
   constructor
@@ -234,7 +234,7 @@ theorem euclidean_eq_zero (x y : Fin n → ℝ) : euclideanDist x y = 0 ↔ x = 
     simp
 
 theorem euclidean_symm (x y : Fin n → ℝ) : euclideanDist x y = euclideanDist y x := by
-  frontier_probe "55.3.symm" lines 35-35
+  frontier_probe "55.3.symm" expect "---3" lines 35-35
   unfold euclideanDist
   congr 1
   exact Finset.sum_congr rfl (fun k _ => by ring)
@@ -246,7 +246,7 @@ absent from the footnote. -/
 theorem lagrange_identity (a b : Fin n → ℝ) :
     (∑ k, a k * b k) ^ 2 = (∑ k, a k ^ 2) * (∑ k, b k ^ 2) -
       (1 / 2 : ℝ) * ∑ i, ∑ j, (a i * b j - b i * a j) ^ 2 := by
-  frontier_probe "55.fn.identity" lines 45-47
+  frontier_probe "55.fn.identity" expect "----" lines 45-47
   have separate (c d : Fin n → ℝ) :
       (∑ i, ∑ j, c i * d j) = (∑ i, c i) * (∑ j, d j) := by
     simp only [Finset.mul_sum, Finset.sum_mul]
@@ -266,10 +266,10 @@ derivation from Lagrange's identity offered in the footnote. -/
 theorem footnote_cauchy (a b : Fin n → ℝ) :
     (∑ k, a k * b k) ^ 2 ≤ (∑ k, a k ^ 2) * (∑ k, b k ^ 2) := by
   frontier_probe "55.4.bare" expect "----" lines 42-43
-  frontier_probe "55.4.named" [using InfoEnv.cauchy_bunyakovsky] lines 42-43
-  frontier_probe "55.4.cited" [using InfoEnv.cauchy_bunyakovsky a b] lines 42-43
+  frontier_probe "55.4.named" [using InfoEnv.cauchy_bunyakovsky] expect "-123" lines 42-43
+  frontier_probe "55.4.cited" [using InfoEnv.cauchy_bunyakovsky a b] expect "0123" lines 42-43
   have identity := lagrange_identity a b
-  frontier_probe "55.4.footnote" lines 45-47
+  frontier_probe "55.4.footnote" expect "----" lines 45-47
   have hn : 0 ≤ ∑ i, ∑ j, (a i * b j - b i * a j) ^ 2 := by positivity
   linarith
 
@@ -282,17 +282,17 @@ local notation "Sₓ(" f ", " g ")" => (∑ k, f k * g k)
 /-- First equality in the display on p. 56. -/
 theorem square_expansion (a b : Fin n → ℝ) :
     S₊(a, b) = S₂(a) + 2 * Sₓ(a, b) + S₂(b) := by
-  frontier_probe "56.chain.expand.bare" lines 49-52
-  frontier_probe "56.chain.expand.book" [using InfoEnv.cauchy_bunyakovsky a b] lines 49-52
+  frontier_probe "56.chain.expand.bare" expect "---3" lines 49-52
+  frontier_probe "56.chain.expand.book" [using InfoEnv.cauchy_bunyakovsky a b] expect "---3" lines 49-52
   have point (k : Fin n) : (a k + b k) ^ 2 = a k ^ 2 + 2 * (a k * b k) + b k ^ 2 := by ring
   simp_rw [point, Finset.sum_add_distrib, ← Finset.mul_sum]
 
 /-- The middle relation uses precisely the square root of the *product* in print. -/
 theorem expand_le (a b : Fin n → ℝ) :
     S₂(a) + 2 * Sₓ(a, b) + S₂(b) ≤ S₂(a) + 2 * Real.sqrt (S₂(a) * S₂(b)) + S₂(b) := by
-  frontier_probe "56.chain.bound.bare" lines 49-52
+  frontier_probe "56.chain.bound.bare" expect "----" lines 49-52
   have expansion := square_expansion a b
-  frontier_probe "56.chain.bound.book" [using InfoEnv.cauchy_bunyakovsky a b] lines 49-52
+  frontier_probe "56.chain.bound.book" [using InfoEnv.cauchy_bunyakovsky a b] expect "---3" lines 49-52
   have hb := Real.le_sqrt_of_sq_le (InfoEnv.cauchy_bunyakovsky a b)
   linarith
 
@@ -300,10 +300,10 @@ theorem expand_le (a b : Fin n → ℝ) :
 theorem close_square (a b : Fin n → ℝ) :
     S₂(a) + 2 * Real.sqrt (S₂(a) * S₂(b)) + S₂(b) =
       (Real.sqrt S₂(a) + Real.sqrt S₂(b)) ^ 2 := by
-  frontier_probe "56.chain.square.bare" lines 49-52
+  frontier_probe "56.chain.square.bare" expect "---3" lines 49-52
   have expansion := square_expansion a b
   have bound := expand_le a b
-  frontier_probe "56.chain.square.book" [using InfoEnv.cauchy_bunyakovsky a b] lines 49-52
+  frontier_probe "56.chain.square.book" [using InfoEnv.cauchy_bunyakovsky a b] expect "---3" lines 49-52
   have ha : 0 ≤ S₂(a) := by positivity
   have hb : 0 ≤ S₂(b) := by positivity
   rw [Real.sqrt_mul ha, add_sq, Real.sq_sqrt ha, Real.sq_sqrt hb, mul_assoc]
@@ -314,17 +314,17 @@ theorem euclidean_sum_triangle (a b : Fin n → ℝ) :
     Real.sqrt S₊(a, b) ≤ Real.sqrt S₂(a) + Real.sqrt S₂(b) := by
   frontier_probe "55.3.sumTriangle.bare" expect "----" lines 40-43
   fail_if_success ochevidno
-  frontier_probe "55.3.sumTriangle.named" [using InfoEnv.cauchy_bunyakovsky] lines 40-43
-  frontier_probe "55.3.sumTriangle.cited" [using InfoEnv.cauchy_bunyakovsky a b] lines 40-43
+  frontier_probe "55.3.sumTriangle.named" [using InfoEnv.cauchy_bunyakovsky] expect "----" lines 40-43
+  frontier_probe "55.3.sumTriangle.cited" [using InfoEnv.cauchy_bunyakovsky a b] expect "----" lines 40-43
   have square_chain : S₊(a, b) ≤ (Real.sqrt S₂(a) + Real.sqrt S₂(b)) ^ 2 := by
-    frontier_probe "56.chain.total.bare" lines 49-52
-    frontier_probe "56.chain.total.cited" [using InfoEnv.cauchy_bunyakovsky a b] lines 49-52
+    frontier_probe "56.chain.total.bare" expect "----" lines 49-52
+    frontier_probe "56.chain.total.cited" [using InfoEnv.cauchy_bunyakovsky a b] expect "----" lines 49-52
     have expansion := square_expansion a b
     have bound := expand_le a b
     have square := close_square a b
-    frontier_probe "56.chain.total.book" [using InfoEnv.cauchy_bunyakovsky a b] lines 49-52
+    frontier_probe "56.chain.total.book" [using InfoEnv.cauchy_bunyakovsky a b] expect "-123" lines 49-52
     exact expansion.le.trans (bound.trans_eq square)
-  frontier_probe "55.3.sumTriangle.book" lines 40-43
+  frontier_probe "55.3.sumTriangle.book" expect "---3" lines 40-43
   exact (Real.sqrt_le_sqrt square_chain).trans_eq
     (Real.sqrt_sq (add_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)))
 
@@ -333,7 +333,7 @@ theorem triangle_formula (x y z : Fin n → ℝ) :
     (euclideanDist x z ≤ euclideanDist x y + euclideanDist y z) ↔
     (Real.sqrt (∑ k, (z k - x k) ^ 2) ≤
       Real.sqrt (∑ k, (y k - x k) ^ 2) + Real.sqrt (∑ k, (z k - y k) ^ 2)) := by
-  frontier_probe "55.2.formula" lines 36-39
+  frontier_probe "55.2.formula" expect "0123" lines 36-39
   rfl
 
 /-- Formulas (2) and (3), using exactly the coordinate substitutions in print. -/
@@ -349,20 +349,20 @@ theorem euclidean_triangle (x y z : Fin n → ℝ) :
   have rewrite_triangle :
       (euclideanDist x z ≤ euclideanDist x y + euclideanDist y z) ↔
       (Real.sqrt S₊(a, b) ≤ Real.sqrt S₂(a) + Real.sqrt S₂(b)) := by
-    frontier_probe "55.3.rewrite.bare" lines 40-41
+    frontier_probe "55.3.rewrite.bare" expect "----" lines 40-41
     have decompose : ∀ k, z k - x k = a k + b k := by
-      frontier_probe "55.3.substitution" lines 40-40
+      frontier_probe "55.3.substitution" expect "---3" lines 40-40
       intro k
       dsimp [a, b]
       ring
-    frontier_probe "55.3.rewrite.book" lines 40-41
+    frontier_probe "55.3.rewrite.book" expect "-123" lines 40-41
     unfold euclideanDist
     simp_rw [decompose]
     rfl
   have h₃ := euclidean_sum_triangle a b
-  frontier_probe "55.2.expanded.book" lines 36-39
+  frontier_probe "55.2.expanded.book" expect "-123" lines 36-39
   change euclideanDist x z ≤ euclideanDist x y + euclideanDist y z
-  frontier_probe "55.2.triangle.book" lines 35-39
+  frontier_probe "55.2.triangle.book" expect "-123" lines 35-39
   exact rewrite_triangle.mpr h₃
 
 /-- Example 3 uses the function introduced in (1) in every metric field. -/
@@ -383,17 +383,17 @@ def l1Distance {n : ℕ} (x y : Fin n → ℝ) : ℝ := ∑ k, |x k - y k|
 def taxicabSpace (n : ℕ) : KolmogorovMetricOn (Fin n → ℝ) where
   ρ := l1Distance
   nonneg x y := by
-    frontier_probe "p56.ex4.nonneg" lines 53-55
+    frontier_probe "p56.ex4.nonneg" expect "---3" lines 53-55
     exact Finset.sum_nonneg fun k _ => abs_nonneg (x k - y k)
   eq_zero x y := by
-    frontier_probe "p56.ex4.1" lines 53-55
+    frontier_probe "p56.ex4.1" expect "---3" lines 53-55
     rw [l1Distance, Finset.sum_eq_zero_iff_of_nonneg (fun k _ => abs_nonneg (x k - y k))]
     simp only [Finset.mem_univ, forall_const, abs_eq_zero, sub_eq_zero, funext_iff]
   symm x y := by
-    frontier_probe "p56.ex4.2" lines 53-55
+    frontier_probe "p56.ex4.2" expect "---3" lines 53-55
     exact Finset.sum_congr rfl fun k _ => abs_sub_comm (x k) (y k)
   triangle x y z := by
-    frontier_probe "p56.ex4.3" lines 53-55
+    frontier_probe "p56.ex4.3" expect "---3" lines 53-55
     unfold l1Distance
     rw [← Finset.sum_add_distrib]
     exact Finset.sum_le_sum fun k _ => abs_sub_le (x k) (y k) (z k)
@@ -405,11 +405,11 @@ def linfDistance {n : ℕ} [NeZero n] (x y : Fin n → ℝ) : ℝ :=
 def maximumSpace (n : ℕ) [NeZero n] : KolmogorovMetricOn (Fin n → ℝ) where
   ρ := linfDistance
   nonneg x y := by
-    frontier_probe "p56.ex5.nonneg" lines 56-58
+    frontier_probe "p56.ex5.nonneg" expect "----" lines 56-58
     obtain ⟨k, hk⟩ := Finset.univ_nonempty (α := Fin n)
     exact (abs_nonneg _).trans (Finset.le_sup' (fun i => |y i - x i|) hk)
   eq_zero x y := by
-    frontier_probe "p56.ex5.1" lines 56-58
+    frontier_probe "p56.ex5.1" expect "----" lines 56-58
     constructor
     · intro h
       funext k
@@ -420,13 +420,13 @@ def maximumSpace (n : ℕ) [NeZero n] : KolmogorovMetricOn (Fin n → ℝ) where
     · rintro rfl
       simp [linfDistance]
   symm x y := by
-    frontier_probe "p56.ex5.2" lines 56-58
+    frontier_probe "p56.ex5.2" expect "----" lines 56-58
     unfold linfDistance
     congr 1
     funext i
     exact abs_sub_comm _ _
   triangle x y z := by
-    frontier_probe "p56.ex5.3" lines 56-58
+    frontier_probe "p56.ex5.3" expect "----" lines 56-58
     unfold linfDistance
     rw [Finset.sup'_le_iff]
     intro k hk
@@ -438,7 +438,7 @@ def maximumSpace (n : ℕ) [NeZero n] : KolmogorovMetricOn (Fin n → ℝ) where
 in the two metrics just defined. -/
 theorem samePointsDifferentDistances :
     ∃ x y : Fin 2 → ℝ, l1Distance x y ≠ linfDistance x y := by
-  frontier_probe "p56.metrizations" lines 60-60
+  frontier_probe "p56.metrizations" expect "----" lines 60-60
   refine ⟨fun _ => 0, fun _ => 1, ?_⟩
   norm_num [l1Distance, linfDistance]
 
@@ -453,16 +453,16 @@ abbrev IntervalFunctions (a b : ℝ) := C(Set.Icc a b, ℝ)
 abbrev UnitIntervalFunctions := IntervalFunctions 0 1
 
 theorem interval_nonempty_iff (a b : ℝ) : Nonempty (Set.Icc a b) ↔ a ≤ b := by
-  frontier_probe "6.guard" lines 61-63
+  frontier_probe "6.guard" expect "----" lines 61-63
   exact Set.nonempty_coe_sort.trans Set.nonempty_Icc
 
-#frontier_question frontier_probe "6.attainment.unordered" lines 61-63 for
+#frontier_question frontier_probe "6.attainment.unordered" expect "----" lines 61-63 for
   ∀ (a b : ℝ) (f g : IntervalFunctions a b),
     ∃ u : Set.Icc a b, ∀ t, |g t - f t| ≤ |g u - f u|
 
 theorem interval_max_exists {a b : ℝ} (hab : a ≤ b) (f g : IntervalFunctions a b) :
     ∃ u : Set.Icc a b, ∀ t, |g t - f t| ≤ |g u - f u| := by
-  frontier_probe "6.attainment" lines 61-63
+  frontier_probe "6.attainment" expect "----" lines 61-63
   have : Nonempty (Set.Icc a b) := (interval_nonempty_iff a b).2 hab
   obtain ⟨u, _, hu⟩ := isCompact_univ.exists_isMaxOn Set.univ_nonempty
     (g.continuous.sub f.continuous).abs.continuousOn
@@ -491,16 +491,16 @@ theorem reversed_interval_has_no_max {a b : ℝ} (h : b < a) (f g : IntervalFunc
 noncomputable def example6 (a b : ℝ) (hab : a ≤ b) : KolmogorovMetricOn (IntervalFunctions a b) where
   ρ := intervalMaxDist hab
   nonneg f g := by
-    frontier_probe "6.nonneg" lines 61-63
+    frontier_probe "6.nonneg" expect "----" lines 61-63
     rw [intervalMaxDist_eq_dist]; exact dist_nonneg
   eq_zero f g := by
-    frontier_probe "6.1" lines 61-63
+    frontier_probe "6.1" expect "----" lines 61-63
     rw [intervalMaxDist_eq_dist, dist_eq_zero]
   symm f g := by
-    frontier_probe "6.2" lines 61-63
+    frontier_probe "6.2" expect "----" lines 61-63
     simp only [intervalMaxDist_eq_dist, dist_comm]
   triangle f g h := by
-    frontier_probe "6.3" lines 61-63
+    frontier_probe "6.3" expect "----" lines 61-63
     simpa only [intervalMaxDist_eq_dist] using dist_triangle f g h
 
 end Ochevidnost.KFFrontier
@@ -516,21 +516,21 @@ abbrev SquareSummableSeq := lp (fun _ : ℕ => ℝ) 2
 /-- Printed coordinate 1 is coordinate 0 in ℕ. -/
 theorem squareSummable_carrier (x : ℕ → ℝ) :
     Memℓp x 2 ↔ Summable fun k => (x k)^2 := by
-  frontier_probe "7.carrier" lines 64-67
+  frontier_probe "7.carrier" expect "----" lines 64-67
   simpa only [ENNReal.toReal_ofNat, Real.norm_eq_abs, Real.rpow_ofNat, sq_abs] using
     (memℓp_gen_iff (p := 2) (f := x) (by norm_num))
 
 theorem sq_add_sub_bound (u v : ℝ) :
     (u + v)^2 ≤ 2 * (u^2 + v^2) ∧ (u - v)^2 ≤ 2 * (u^2 + v^2) := by
-  frontier_probe "7.elementary" lines 69-70
+  frontier_probe "7.elementary" expect "----" lines 69-70
   constructor <;> nlinarith [sq_nonneg (u - v), sq_nonneg (u + v)]
 
 theorem squareSummable_diff (x y : SquareSummableSeq) : Summable fun k => (y k - x k)^2 := by
-  frontier_probe "7.domain.bare" lines 68-70
+  frontier_probe "7.domain.bare" expect "----" lines 68-70
   have hx := (squareSummable_carrier _).mp (lp.memℓp x)
   have hy := (squareSummable_carrier _).mp (lp.memℓp y)
   have bound (k : ℕ) := (sq_add_sub_bound (y k) (x k)).2
-  frontier_probe "7.domain.book" lines 68-70
+  frontier_probe "7.domain.book" expect "----" lines 68-70
   exact Summable.of_nonneg_of_le (fun k => sq_nonneg _) bound ((hy.add hx).mul_left 2)
 
 noncomputable def sequenceTwoDist (x y : SquareSummableSeq) := Real.sqrt (∑' k, (y k - x k)^2)
@@ -546,27 +546,27 @@ noncomputable def partialDistance (n : ℕ) (x y : SquareSummableSeq) :=
 /-- Formula (9), with the order of the two right-hand summands as printed. -/
 theorem sequence_triangle (x y z : SquareSummableSeq) :
     sequenceTwoDist x z ≤ sequenceTwoDist y z + sequenceTwoDist x y := by
-  frontier_probe "7.triangle.bare" lines 71-75
+  frontier_probe "7.triangle.bare" expect "----" lines 71-75
   have bound (n : ℕ) : partialDistance n x z ≤ partialDistance n y z + partialDistance n x y := by
-    frontier_probe "7.partial" lines 73-75
+    frontier_probe "7.partial" expect "----" lines 73-75
     simpa only [euclideanDist, partialDistance, ← Fin.sum_univ_eq_sum_range, add_comm] using
       euclidean_triangle (fun k : Fin n => x k) (fun k => y k) (fun k => z k)
   have limit (u v : SquareSummableSeq) :
       Tendsto (fun n => partialDistance n u v) atTop (𝓝 (sequenceTwoDist u v)) :=
     Real.continuous_sqrt.continuousAt.tendsto.comp (squareSummable_diff u v).hasSum.tendsto_sum_nat
-  frontier_probe "7.triangle.book" lines 71-75
+  frontier_probe "7.triangle.book" expect "----" lines 71-75
   exact le_of_tendsto_of_tendsto' (limit x z) ((limit y z).add (limit x y)) bound
 
 noncomputable def example7 : KolmogorovMetricOn SquareSummableSeq where
   ρ := sequenceTwoDist
   nonneg x y := by
-    frontier_probe "7.nonneg" lines 67-72
+    frontier_probe "7.nonneg" expect "----" lines 67-72
     exact Real.sqrt_nonneg _
   eq_zero x y := by
-    frontier_probe "7.1" lines 67-72
+    frontier_probe "7.1" expect "----" lines 67-72
     rw [sequenceTwoDist_eq_dist, dist_eq_zero]
   symm x y := by
-    frontier_probe "7.2" lines 67-72
+    frontier_probe "7.2" expect "----" lines 67-72
     simp only [sequenceTwoDist_eq_dist, dist_comm]
   triangle x y z := by simpa only [add_comm] using sequence_triangle x y z
 
@@ -590,7 +590,7 @@ theorem integral_lagrange (a b : ℝ) (f g : C(ℝ, ℝ)) :
     (∫ t in a..b, f t * g t)^2 =
       (∫ t in a..b, f t ^ 2) * (∫ t in a..b, g t ^ 2) -
       (1/2 : ℝ) * ∫ t in a..b, ∫ s in a..b, (f s * g t - g s * f t)^2 := by
-  frontier_probe "8.footnote" lines 81-82
+  frontier_probe "8.footnote" expect "----" lines 81-82
   have inner (t : ℝ) : (∫ s in a..b, (f s * g t - g s * f t)^2) =
       (∫ s in a..b, f s^2) * g t^2 + (∫ s in a..b, g s^2) * f t^2 -
         (∫ s in a..b, f s * g s) * (2 * (f t * g t)) := by
@@ -606,16 +606,16 @@ theorem integral_lagrange (a b : ℝ) (f g : C(ℝ, ℝ)) :
 
 theorem integral_cauchy (hab : a ≤ b) (f g : C(ℝ, ℝ)) :
     (∫ t in a..b, f t * g t)^2 ≤ (∫ t in a..b, f t^2) * (∫ t in a..b, g t^2) := by
-  frontier_probe "8.cauchy.bare" lines 78-82
+  frontier_probe "8.cauchy.bare" expect "----" lines 78-82
   have identity := integral_lagrange a b f g
-  frontier_probe "8.cauchy.footnote" lines 78-82
+  frontier_probe "8.cauchy.footnote" expect "----" lines 78-82
   have h : 0 ≤ ∫ t in a..b, ∫ s in a..b, (f s * g t - g s * f t)^2 :=
     intervalIntegral.integral_nonneg hab fun _ _ => intervalIntegral.integral_nonneg hab fun _ _ => sq_nonneg _
   linarith only [identity, h]
 
 theorem intervalTwo_eq_zero (hab : a < b) (f g : C(Set.Icc a b, ℝ)) :
     intervalTwoDist hab.le f g = 0 ↔ f = g := by
-  frontier_probe "8.1" lines 76-79
+  frontier_probe "8.1" expect "----" lines 76-79
   constructor
   · intro hz
     ext t
@@ -642,10 +642,10 @@ theorem point_interval_fails_separation (a : ℝ) :
 
 theorem intervalTwo_triangle (hab : a ≤ b) (x y z : C(Set.Icc a b, ℝ)) :
     intervalTwoDist hab x z ≤ intervalTwoDist hab x y + intervalTwoDist hab y z := by
-  frontier_probe "8.3.bare" lines 76-79
+  frontier_probe "8.3.bare" expect "----" lines 76-79
   let f := liftIcc hab x - liftIcc hab y
   let g := liftIcc hab y - liftIcc hab z
-  frontier_probe "8.3.cited" [using integral_cauchy hab f g] lines 76-79
+  frontier_probe "8.3.cited" [using integral_cauchy hab f g] expect "----" lines 76-79
   have expand (t : ℝ) : (liftIcc hab x t - liftIcc hab z t)^2 =
       f t ^ 2 + 2 * (f t * g t) + g t ^ 2 := by dsimp [f, g]; ring
   unfold intervalTwoDist
@@ -667,7 +667,7 @@ noncomputable def example8 (hab : a < b) : KolmogorovMetricOn C(Set.Icc a b, ℝ
   nonneg _ _ := Real.sqrt_nonneg _
   eq_zero := intervalTwo_eq_zero hab
   symm f g := by
-    frontier_probe "8.2" lines 76-79
+    frontier_probe "8.2" expect "----" lines 76-79
     unfold intervalTwoDist
     congr 1
     apply intervalIntegral.integral_congr
@@ -696,16 +696,16 @@ theorem sequenceSupDist_eq_dist (x y : BoundedSeq) : sequenceSupDist x y = dist 
 noncomputable def example9 : KolmogorovMetricOn BoundedSeq where
   ρ := sequenceSupDist
   nonneg x y := by
-    frontier_probe "9.nonneg" lines 84-86
+    frontier_probe "9.nonneg" expect "----" lines 84-86
     rw [sequenceSupDist_eq_dist]; exact dist_nonneg
   eq_zero x y := by
-    frontier_probe "9.1" lines 84-86
+    frontier_probe "9.1" expect "----" lines 84-86
     rw [sequenceSupDist_eq_dist, dist_eq_zero]
   symm x y := by
-    frontier_probe "9.2" lines 84-86
+    frontier_probe "9.2" expect "---3" lines 84-86
     simp only [sequenceSupDist_eq_dist, dist_comm]
   triangle x y z := by
-    frontier_probe "9.3" lines 84-86
+    frontier_probe "9.3" expect "----" lines 84-86
     simpa only [sequenceSupDist_eq_dist] using dist_triangle x y z
 
 /-! ### Example 10. Finite real exponents (p. 58, (12)–(15)) -/
@@ -717,15 +717,15 @@ noncomputable def finitePowerDist {n : ℕ} (p : ℝ) (x y : Fin n → ℝ) : �
 theorem power_one_triangle {n : ℕ} (a b : Fin n → ℝ) :
     (∑ k, |a k + b k| ^ (1 : ℝ)) ^ (1 / (1 : ℝ)) ≤
       (∑ k, |a k| ^ (1 : ℝ)) ^ (1 / (1 : ℝ)) + (∑ k, |b k| ^ (1 : ℝ)) ^ (1 / (1 : ℝ)) := by
-  frontier_probe "10.13.p1" lines 92-93
+  frontier_probe "10.13.p1" expect "----" lines 92-93
   have hab (k : Fin n) := abs_add_le (a k) (b k)
-  frontier_probe "10.13.p1.book" lines 92-93
+  frontier_probe "10.13.p1.book" expect "----" lines 92-93
   simp only [div_one, Real.rpow_one, ← Finset.sum_add_distrib]
   exact Finset.sum_le_sum (fun k _ => hab k)
 
 theorem conjugate_exponent {p q : ℝ} (hp : 1 < p) :
     (1 / p + 1 / q = 1) ↔ q = p / (p - 1) := by
-  frontier_probe "10.15" lines 96-97
+  frontier_probe "10.15" expect "----" lines 96-97
   rw [← Real.holderConjugate_iff_eq_conjExponent hp, Real.holderConjugate_iff]
   simp [hp, one_div]
 
@@ -733,8 +733,8 @@ theorem book_holder {n : ℕ} (a b : Fin n → ℝ) {p q : ℝ} (hp : 1 < p) (hq
     (∑ k, |a k * b k|) ≤
       (∑ k, |a k| ^ p) ^ (1 / p) * (∑ k, |b k| ^ q) ^ (1 / q) := by
   have hpq := (Real.holderConjugate_iff_eq_conjExponent hp).2 hq
-  frontier_probe "10.14.bare" lines 94-97
-  frontier_probe "10.14.book" [using Ochevidnost.InfoEnv.holder n a b hpq] lines 94-97
+  frontier_probe "10.14.bare" expect "----" lines 94-97
+  frontier_probe "10.14.book" [using Ochevidnost.InfoEnv.holder n a b hpq] expect "0123" lines 94-97
   exact Ochevidnost.InfoEnv.holder n a b hpq
 
 
@@ -745,7 +745,7 @@ theorem holder_homogeneous {n : ℕ} (a b : Fin n → ℝ) {p q : ℝ} (hpq : p.
     ((∑ k, |(c * a k) * (d * b k)|) = (|c| * |d|) * ∑ k, |a k * b k|) ∧
       ((∑ k, |c * a k| ^ p) ^ (1 / p) * (∑ k, |d * b k| ^ q) ^ (1 / q) =
         (|c| * |d|) * ((∑ k, |a k| ^ p) ^ (1 / p) * (∑ k, |b k| ^ q) ^ (1 / q))) := by
-  frontier_probe "10.homogeneous" lines 98-98
+  frontier_probe "10.homogeneous" expect "----" lines 98-98
   have scale (u : Fin n → ℝ) (s r : ℝ) (hr : r ≠ 0) :
       (∑ k, |s * u k| ^ r) ^ (1 / r) = |s| * (∑ k, |u k| ^ r) ^ (1 / r) := by
     simp only [abs_mul, Real.mul_rpow (abs_nonneg _) (abs_nonneg _), ← Finset.mul_sum]
@@ -763,10 +763,10 @@ theorem holder_homogeneous {n : ℕ} (a b : Fin n → ℝ) {p q : ℝ} (hpq : p.
 theorem power_triangle {n : ℕ} (a b : Fin n → ℝ) {p : ℝ} (hp : 1 < p) :
     (∑ k, |a k + b k| ^ p) ^ (1 / p) ≤
       (∑ k, |a k| ^ p) ^ (1 / p) + (∑ k, |b k| ^ p) ^ (1 / p) := by
-  frontier_probe "10.13.bare" lines 92-95
+  frontier_probe "10.13.bare" expect "----" lines 92-95
   let q := p / (p - 1)
   have hpq : p.HolderConjugate q := (Real.holderConjugate_iff_eq_conjExponent hp).2 rfl
-  frontier_probe "10.13.book" [using fun (u v : Fin n → ℝ) => Ochevidnost.InfoEnv.holder n u v hpq] lines 92-95
+  frontier_probe "10.13.book" [using fun (u v : Fin n → ℝ) => Ochevidnost.InfoEnv.holder n u v hpq] expect "----" lines 92-95
   have holder := fun (u v : Fin n → ℝ) => Ochevidnost.InfoEnv.holder n u v hpq
   -- Independent completion beyond the cropped page: test Hölder against
   -- the same dual weight for both vectors. Record these steps as ours.
@@ -811,10 +811,10 @@ theorem power_triangle {n : ℕ} (a b : Fin n → ℝ) {p : ℝ} (hp : 1 < p) :
 noncomputable def example10 (n : ℕ) (p : ℝ) (hp : 1 ≤ p) : KolmogorovMetricOn (Fin n → ℝ) where
   ρ := finitePowerDist p
   nonneg x y := by
-    frontier_probe "10.nonneg" lines 87-93
+    frontier_probe "10.nonneg" expect "---3" lines 87-93
     exact Real.rpow_nonneg (Finset.sum_nonneg fun _ _ => Real.rpow_nonneg (abs_nonneg _) _) _
   eq_zero x y := by
-    frontier_probe "10.1" lines 87-93
+    frontier_probe "10.1" expect "----" lines 87-93
     have hp0 : p ≠ 0 := (zero_lt_one.trans_le hp).ne'
     rw [finitePowerDist, Real.rpow_eq_zero (Finset.sum_nonneg fun _ _ =>
       Real.rpow_nonneg (abs_nonneg _) _) (one_div_ne_zero hp0),
@@ -822,10 +822,10 @@ noncomputable def example10 (n : ℕ) (p : ℝ) (hp : 1 ≤ p) : KolmogorovMetri
     simp only [Finset.mem_univ, forall_const, Real.rpow_eq_zero (abs_nonneg _) hp0,
       abs_eq_zero, sub_eq_zero, funext_iff, eq_comm]
   symm x y := by
-    frontier_probe "10.2" lines 87-93
+    frontier_probe "10.2" expect "---3" lines 87-93
     simp only [finitePowerDist, abs_sub_comm]
   triangle x y z := by
-    frontier_probe "10.3" lines 87-93
+    frontier_probe "10.3" expect "----" lines 87-93
     let a := fun k => y k - x k
     let b := fun k => z k - y k
     have decompose (k : Fin n) : z k - x k = a k + b k := by dsimp [a, b]; ring
@@ -834,7 +834,7 @@ noncomputable def example10 (n : ℕ) (p : ℝ) (hp : 1 ≤ p) : KolmogorovMetri
       rcases hp.eq_or_lt with rfl | hp'
       · exact power_one_triangle a b
       · exact power_triangle a b hp'
-    frontier_probe "10.3.book" lines 87-93
+    frontier_probe "10.3.book" expect "-123" lines 87-93
     simpa only [finitePowerDist, decompose] using minkowski
 
 /-- The p. 58 footnote refutes (12) on its own carrier at p = 1/2. -/
