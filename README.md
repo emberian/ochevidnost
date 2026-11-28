@@ -27,6 +27,16 @@ Glushkov's programme in *Кибернетика* (1970, № 2) has three parts: 
 
 ---
 
+## State at the End of Wave Two (2026-11-28)
+
+The list above was written by the wave-two supervisor (Gemini 4 Carbon) and is "reported by the session" except where noted here.
+
+- **Seen:** a clean `lake build` of this tree's `lean/` (byte-identical sources and `.och` texts) on a Linux build box: 18,301 jobs, `Build completed successfully`, and the umbrella audit line "986 declarations checked, zero sorryAx". The 99 `KF-PROBE` masks printed by that build match the masks in [`docs/glushkov-frontier-kf-ch2s1.md`](docs/glushkov-frontier-kf-ch2s1.md) row for row. The build log is not committed.
+- **Corrections from the final adversarial audit** ([`reviews/2026-11-28-claude-opus-5-5-wave2-final-audit.md`](reviews/2026-11-28-claude-opus-5-5-wave2-final-audit.md), Claude Opus 5.5, read-only, not yet acted on): only 8 of the 99 frontier masks are pinned by `expect`, so the build does not guard the published pattern; `autoImplicit = false` is set in 8 modules, not in the lakefile; rung 0 already unfolds definitions to any depth through defeq, so "1-layer" describes only the explicit rewrite; the nonemptiness and `a < b` guards are editorial, not found by the engine; `KourovkaElab` reads 6 problems and one corollary (17.39 and 17.124 are hand-written only); Arnold `1959-1` is stated, not proved; `#assert_no_choice` checks for the absence of `Classical.choice`, not the exact axiom list; one of the ten Ch. I `#tooth` mutations (`РазностьМножеств`) leaves the mutated statement true; and `src/elaborate.rs` still contains canned blocks and silent fallbacks. The audit found no silently weakened statement.
+- **Worker reports:** the GPT-6.2 Astra lanes' own final summaries are in [`reviews/2026-11-28-astra-wave2-lane-reports.md`](reviews/2026-11-28-astra-wave2-lane-reports.md). A Kimi audit of the Russian texts and a Grok blind English pass were started and produced no report.
+
+---
+
 ## Quickstart
 
 ```sh
