@@ -172,7 +172,7 @@ private def parseClaim (carrier : Term) : Reader Term := do
   unless (← get).isEmpty do throwError "unconsumed claim text «{String.intercalate " " (← get)}»"
   return t
 
-elab "утверждение " "(" carrier:term ")" source:str : term <= expected => do
+elab (name := claimTerm) "утверждение " "(" carrier:term ")" source:str : term <= expected => do
   let ws := (tokens source.getString).map fun w => if w.startsWith "$" then w else normalize w
   let (t, _) ← (parseClaim carrier).run ws
   elabTerm t expected
