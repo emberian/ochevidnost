@@ -44,10 +44,28 @@
 open ArnoldRu
 
 #tooth Arnold_1958_2 by mutation EqualAreas := fun _ => True
+  refuted by
+    intro h
+    exact uneven_not_opposite (h unevenTetrahedron trivial).1
+
 #tooth Arnold_1958_2 by mutation OppositeEdges := fun _ => False
+  refuted by
+    intro h
+    obtain ⟨s, _, areas⟩ := Arnold_1958_2_hypotheses_satisfiable
+    exact (h s areas).1
+
 #tooth equal_opposite_of_heron by mutation heron := fun _ _ _ => 0
-#tooth «Арнольд_36» by mutation cubeDifference :=
-  fun xs => xs.sum ^ 2 - (xs.map (· ^ 2)).sum
+  refuted by
+    intro h
+    have e := (h (p := 1) (q := 1) (u := 1) (v := 0) (w := 0) (t := 0) rfl rfl (by norm_num)).1
+    norm_num at e
+
+#tooth «Арнольд_36» by mutation cubeDifference := fun xs => xs.sum ^ 2 - (xs.map (· ^ 2)).sum
+  refuted by
+    intro h
+    exact absurd (h [1, 1]) (by decide)
 ```
+
+Мутация засчитывается, только если ядро проверило две вещи: сохранённое доказательство отклонено, и изменённое утверждение опровергнуто. Без условия равных площадей теорема утверждала бы равенство противоположных рёбер для любого тетраэдра; она опровергается на тетраэдре с вершинами (0,0,0), (1,0,0), (0,3,0), (0,0,4), где противоположные рёбра имеют длины 1 и 5. При замене вывода о рёбрах ложью утверждение опровергается на правильном тетраэдре, у которого площади граней равны. При нулевом многочлене Герона посылки выполнены для p = q = u = 1, v = w = t = 0, а u ≠ v.
 
 При снятии условия равных площадей первая отклонённая лемма в доказательстве теоремы — `areas_reindex`. При замене условия на противоположные рёбра ложью отклоняется `congruentFaces_of_oppositeEdges`. Замена многочлена Герона нулём нарушает доказательство линейной системы в `equal_opposite_of_heron`. Замена кубов квадратами нарушает доказательство задачи 36. Для последней замены список [1, 1] даёт разность 2. В каждом опыте команда сначала проверяет исходное доказательство, затем обнаруживает отклонение в ядре при подстановке. Проверка зависимостей полной теоремы о тетраэдре даёт `propext`, `Classical.choice` и `Quot.sound`.
