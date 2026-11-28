@@ -127,6 +127,13 @@ impl Parser {
         }
     }
 
+    fn require_known_word(&self, word: &str, line: usize) -> Result<(), String> {
+        if self.env.morph.analyze(word).is_empty() {
+            return Err(format!("line {line}: unknown Russian word `{word}`"));
+        }
+        Ok(())
+    }
+
     fn parse_optional_label(&mut self) -> Option<String> {
         if matches!(self.peek(), Some(Token::Dot(_))) {
             return None;
@@ -221,7 +228,10 @@ impl Parser {
                 && !matches!(self.peek(), Some(Token::QuoteClose(_)))
             {
                 match &self.tokens[self.pos] {
-                    Token::Word { surface, .. } => desc.push(surface.clone()),
+                    Token::Word { surface, line, .. } => {
+                        self.require_known_word(surface, *line)?;
+                        desc.push(surface.clone());
+                    }
                     Token::Math { raw, .. } => desc.push(format!("${raw}$")),
                     _ => {}
                 }
@@ -254,8 +264,12 @@ impl Parser {
             self.pos += 3;
             let mut desc = Vec::new();
             while self.pos < self.tokens.len() && self.peek_norm() != Some("символом") {
-                if let Token::Word { surface, .. } = &self.tokens[self.pos] {
-                    desc.push(surface.clone());
+                match &self.tokens[self.pos] {
+                    Token::Word { surface, line, .. } => {
+                        self.require_known_word(surface, *line)?;
+                        desc.push(surface.clone());
+                    }
+                    _ => return Err(format!("line {line}: expected the referent before символом")),
                 }
                 self.pos += 1;
             }
@@ -2145,8 +2159,9 @@ impl Parser {
 
     fn parse_optional_paren_word(&mut self) -> Result<Option<String>, String> {
         if matches!(self.peek(), Some(Token::LParen(_))) {
-            if let Some(Token::Word { norm, .. }) = self.tokens.get(self.pos + 1).cloned() {
+            if let Some(Token::Word { norm, line, .. }) = self.tokens.get(self.pos + 1).cloned() {
                 if matches!(self.tokens.get(self.pos + 2), Some(Token::RParen(_))) {
+                    self.require_known_word(&norm, line)?;
                     self.pos += 3;
                     return Ok(Some(norm));
                 }
@@ -2264,6 +2279,44 @@ impl Parser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subset_notation_has_document_and_declaration_order_scope() {
+        let claim = r"Теорема. $A ⊂ B, A \subset B, A \subsetneq B, A ⊊ B, A \subseteq B$.";
+        let def = r"Если $x \in A \implies x \in B$, то мы называем $A$ подмножеством множества $B$ и пишем $A \subset B$.";
+        let operators = |source: &str| {
+            let mut parser = Parser::new(source).unwrap();
+            parser.parse_document().unwrap().items.into_iter().filter_map(|item| {
+                let TopItem::Proposition { goal: GoalKind::Statement(Statement::MathList(fs)), .. } = item
+                    else { return None };
+                Some(fs.into_iter().map(|f| match f {
+                    MathFormula::Rel(op, _, _) => op,
+                    other => panic!("unexpected formula {other:?}"),
+                }).collect::<Vec<_>>())
+            }).collect::<Vec<_>>()
+        };
+        use RelOp::{DeclaredSubset, ProperSubset, Subset};
+        let default = vec![ProperSubset, ProperSubset, ProperSubset, ProperSubset, Subset];
+        let local = vec![DeclaredSubset, DeclaredSubset, ProperSubset, ProperSubset, Subset];
+        assert_eq!(operators(&format!("{claim}\n{def}\n{claim}")), [default.clone(), local]);
+        assert_eq!(operators(claim), [default]);
+    }
+
+    #[test]
+    fn documents_reject_unknown_words_in_mathematical_clauses_and_aliases() {
+        for (source, unknown) in [
+            ("Теорема. Любое квазибурство содержит $A$.", "квазибурство"),
+            ("Теорема. Пусть $A$ — квазибурные множества. $A = A$.", "квазибурные"),
+            ("Множество, не содержащее ни одного квазибурства, называется пустым.", "квазибурства"),
+            ("Мы будем обозначать квазибурство символом $B$.", "квазибурство"),
+            ("Утверждение «квазибурство» записывается так: $A = B$.", "квазибурство"),
+            ("Множества (квазибурство) мы будем обозначать буквами $A$.", "квазибурство"),
+        ] {
+            let mut parser = Parser::new(source).unwrap();
+            let err = parser.parse_document().unwrap_err();
+            assert!(err.contains(unknown), "{source}: {err}");
+        }
+    }
 
     #[test]
     fn parses_verbatim_kolmogorov_fomin_page54_and_learns_dynamic_lexicon() {
