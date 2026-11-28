@@ -6,6 +6,17 @@ name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.36.0"
 
+[[input_file]]
+name = "chapterText"
+path = "../texts/kolmogorov_fomin_ch1_s1_verbatim.och"
+text = true
+
 [[lean_lib]]
 name = "Ochevidnost"
-globs = ["Ochevidnost.+"]
+globs = ["Ochevidnost", "Ochevidnost.SyntaxTests"]
+
+# Only the chapter reads the external transcription during elaboration.
+[[lean_lib]]
+name = "VerbatimChapter"
+roots = ["Ochevidnost.KolmogorovFominCh1S1Verbatim"]
+needs = ["chapterText"]
