@@ -19,7 +19,7 @@ The following substitutions apply throughout the four pages.
 | Formulas set apart as statements | The formula itself is the contents of a Lean string after `формула`, with no dollar delimiters. The declarations supply an identifier, `theorem`, `:`, `:= by` and proof code. The print's display punctuation and layout are accounted for below. |
 | Narrative, command boundaries and named definitions | `Изложение` preserves expository text, mathematical remarks and figure captions. `Соглашение` marks the binding convention. `Определение «…»` supplies a kernel name at each definition. Matching ASCII double quotes are command syntax. The ten added names, and the grouping of adjoining sentences, are listed below. |
 
-Russian orthography follows the page, including «причем», «Назовем», «четных», «ее» and «путем».
+Russian orthography follows the page, including «причем», «Назовем», «четных», «ее» and «путем». The spelling pass checks Russian words outside the dollar delimiters against Drussky, explicitly introduced vocabulary in scope and a list of surface spellings attested on these pages. It distinguishes е from ё. A spelling attested only in the chapter contributes no grammatical agreement cells. For example, the p. 18 remark about multiples of six is an `Изложение` input with checked spellings. Definitions, propositions and proof steps have separate grammar productions that assign mathematical meaning.
 
 ## By page
 
