@@ -381,7 +381,7 @@ private def symbolSentence : Parser String := do
   let .symbol sym ← readFormula (← mathAtom) | failP "expected an atomic set symbol"
   return sym
 
-private def emptyDescription (env : Environment) : Parser Definition := do
+private def appositiveDescription (env : Environment) : Parser Definition := do
   discard <| optionalPhrase "поэтому целесообразно ввести"
   phrase "понятие"
   let (adjective, noun) ← modifiedNoun env .gen
@@ -435,7 +435,7 @@ private def restrictedNotion (env : Environment) : Parser Definition := do
   let base := Meaning.named head.lemma [subject, parent]
   return { aliases := [predicate.lemma ++ " " ++ head.lemma], symbols := [], args := .pair "A" "X", prop := true, body := .both base restrictions }
 
-private def symmetricDescription (env : Environment) : Parser Definition := do
+private def compositionDescription (env : Environment) : Parser Definition := do
   phrase "иногда"
   discard <| optionalPhrase "(например, в теории меры)"
   phrase "удобно рассматривать так называемую"
@@ -450,9 +450,8 @@ private def symmetricDescription (env : Environment) : Parser Definition := do
   -- The head noun 'разностей' constrains the two coordinated formula arguments.
   for s in summands do
     let (k,_) ← declaredForm s
-    unless (notionNames.getState env).get? argOp ==
-      (notionNames.getState env).get? ("notation:" ++ k) &&
-      ((notionNames.getState env).contains argOp) do
+    let some name := (notionNames.getState env).get? argOp | failP s!"undefined notion «{argOp}»"
+    unless symbolName? env k == some name do
       failP s!"«{s}» is not a declared {argOp}"
   figure
   phrase "."
@@ -467,13 +466,13 @@ private def symmetricDescription (env : Environment) : Parser Definition := do
   unless args == [a,b] && args == args' do failP "inconsistent operation arguments"
   return { aliases := [adj.lemma ++ " " ++ noun.lemma], symbols := [sym], args := shape, body := .named op (summands.map .math) }
 
-private def complementDescription (env : Environment) : Parser Definition := do
+private def ambientDesignation (env : Environment) : Parser Definition := do
   phrase "в этом случае"
   let op ← headWord env "noun" .nom
   let rhs ← mathAtom
   let (k,args) ← declaredForm rhs
-  unless (notionNames.getState env).get? ("notation:" ++ k) == (notionNames.getState env).get? op &&
-      ((notionNames.getState env).contains op) do failP s!"undeclared operation «{op}» in «{rhs}»"
+  let some name := (notionNames.getState env).get? op | failP s!"undefined notion «{op}»"
+  unless symbolName? env k == some name do failP s!"«{rhs}» does not denote the operation «{op}»"
   let .pair s a := args | failP "expected a binary source expression"
   phrase "называют"
   let head ← headWord env "noun" .instr
@@ -490,9 +489,9 @@ private def complementDescription (env : Environment) : Parser Definition := do
 
 private def definition (env : Environment) : Parser Definition := do
   let spec ← if ← atPhrase "если" then conditionalDefinition env
-    else if (← atPhrase "понятие") || (← atPhrase "поэтому") then emptyDescription env
-    else if ← atPhrase "иногда" then symmetricDescription env
-    else if ← atPhrase "в этом случае" then complementDescription env
+    else if (← atPhrase "понятие") || (← atPhrase "поэтому") then appositiveDescription env
+    else if ← atPhrase "иногда" then compositionDescription env
+    else if ← atPhrase "в этом случае" then ambientDesignation env
     else if ((← get).drop 1).head? == some "некоторого" then restrictedNotion env
     else setOperation env
   phrase "."
@@ -530,6 +529,15 @@ private def elaborateDefinition (id : Ident) (source : String) (introduced : Opt
   let spec ← match (definition (← getEnv)).run ws with
     | .ok (s,_) => pure s
     | .error msg => throwError "{msg}"
+  for sym in spec.symbols do
+    let allowed := match spec.args with
+      | .none => sym == "∅"
+      | .family .. => ["⋃", "⋂"].contains sym
+      | .pair .. =>
+        if spec.prop then sym == "⊂"
+        else if spec.ambient.isSome then sym == "∁"
+        else ["∪", "∩", "∖", "△"].contains sym
+    unless allowed do throwError "cannot bind {sym} to this kind of definition"
   if let some w := introduced then
     unless spec.aliases.any (fun a => ((a.replace "/family" "").splitOn " ").contains (normalize w)) do
       throwError "the definition does not introduce the requested word «{w}»"
@@ -555,9 +563,7 @@ private def elaborateDefinition (id : Ident) (source : String) (introduced : Opt
     throwError "definition has free parameters outside the declared notation"
   Fidelity.registerDefinition n
   for lexeme in spec.aliases do notionNames.add (lexeme,n) .local
-  for sym in spec.symbols do
-    bindSymbol sym n
-    notionNames.add ("notation:" ++ sym,n) .local
+  for sym in spec.symbols do bindSymbol sym n
   if let some v := spec.ambient then bindAmbient v
 
 elab "Определение " id:ident s:str : command => elaborateDefinition id s.getString

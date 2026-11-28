@@ -18,10 +18,12 @@ section
 
 example : «Перекрытие» U V ↔ ∃ x, x ∈ U ∧ x ∈ V := Iff.rfl
 example : (формула "U ⊂ V") ↔ «Перекрытие» U V := Iff.rfl
+example : (U ⊂ₖ V) ↔ «Перекрытие» U V := Iff.rfl
 
 -- The extensional predicate follows the contents clause under either polarity.
 Определение «Вселенная» "Понятие пустого множества, т. е. множества, содержащего все элементы. Мы будем обозначать его символом $∅$."
 example : («Вселенная» : Set α) = Set.univ := rfl
+example : (∅ₖ : Set α) = «Вселенная» := rfl
 
 -- The nominative plural of the new noun refers to its earlier denotation.
 Определение «Вариант» со_словом "пробный" по_образцу "новый" "Квазислова некоторого множества, отличные от него самого или от $∅$, называются пробными."
@@ -30,6 +32,10 @@ example : «Вариант» U V ↔ «Перекрытие» U V ∧ (U ≠ V �
 -- Give ∩ a disjunctive defining clause, then read the glyph back.
 Определение «Сочетание» "Назовем пересечением $D = U ∩ V$ множеств $U$ и $V$ множество, состоящее из всех элементов, принадлежащих хотя бы одному из множеств $U$ и $V$."
 example (x : α) : x ∈ (формула "U ∩ V") ↔ x ∈ U ∨ x ∈ V := Iff.rfl
+
+/-- error: cannot bind ∈ to this kind of definition -/
+#guard_msgs in
+Определение «ЧужойСимвол» "Назовем пересечением $D = (U ∈ V)$ множеств $U$ и $V$ множество, состоящее из всех элементов, принадлежащих как $U$, так и $V$."
 
 /-- error: the definition does not introduce the requested word «новослово» -/
 #guard_msgs in
@@ -54,6 +60,14 @@ run_cmd discard <| Ochevidnost.Morphology.requireWord "новослово"
 end
 
 example : (формула "U ⊂ V") ↔ U ⊂ V := Iff.rfl
+
+/-- error: no definition has introduced ∅ in this document -/
+#guard_msgs in
+example : Set α := ∅ₖ
+
+/-- error: no definition has introduced ⊂ in this document -/
+#guard_msgs in
+example : Prop := U ⊂ₖ V
 
 /-- error: no definition has introduced ∪ in this document -/
 #guard_msgs in
