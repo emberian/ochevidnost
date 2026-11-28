@@ -1,0 +1,6 @@
+/target/
+/lean/.lake/
+/lean/build/
+*.pid
+*.log
+.DS_Store

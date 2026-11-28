@@ -1,0 +1,8 @@
+[package]
+name = "ochevidnost"
+version = "0.1.0"
+edition = "2021"
+description = "Controlled mathematical Russian that elaborates to Lean 4: Glushkov's Evidence Algorithm"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
