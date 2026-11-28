@@ -80,6 +80,42 @@ def requireWord {m : Type → Type} [Monad m] [MonadEnv m] [MonadError m]
   if hits.isEmpty then throwError "unknown Russian word '{word}'"
   return hits
 
+private def cyrillic (c : Char) : Bool := 0x400 ≤ c.toNat && c.toNat ≤ 0x52f
+
+private def wordChar (c : Char) : Bool :=
+  cyrillic c || c.isAlpha || c == '́' || c == '̈' || c == '̆'
+
+/-- Spelling-only check. Keep internal hyphens and adjacent Latin letters,
+so a mixed-script misspelling cannot be accepted as two shorter words. -/
+private def checkSpellingWith (known : String → Bool) (prose : String) : Except String Unit := do
+  let check (word : String) := do
+    if word.toList.any cyrillic && !known (normalize word) then
+      throw s!"unknown Russian word '{word}'"
+  let mut math := false
+  for part in prose.splitOn "$" do
+    if !math then
+      let mut word := ""
+      let mut hyphen := false
+      for c in part.toList do
+        if wordChar c then
+          word := (if hyphen then word.push '-' else word).push c
+          hyphen := false
+        else if (c == '-' || c == '‐' || c == '‑') && !word.isEmpty && !hyphen then
+          hyphen := true
+        else
+          check word
+          word := ""
+          hyphen := false
+      check word
+    math := !math
+  unless math do throw "unterminated delimited formula"
+
+/-- Check every Cyrillic word outside paired dollar delimiters. A source-only
+spelling (including printed е for ё) licenses no inflection or lemma reading. -/
+def checkSpelling (env : Environment) (prose : String) : Except String Unit :=
+  let localIndex := localWords.getState env
+  checkSpellingWith (fun form => dictionary.contains form || localIndex.contains form) prose
+
 private def compatible (lemma signature : String) : Bool :=
   let last := lemma.toList.getLast?.getD ' '
   let hard (c : Char) := "бвдзлмнпрстф".contains c
@@ -140,7 +176,14 @@ run_cmd do
   for (word, lemma) in [("всё", "весь"), ("нёс", "нести"), ("ЧЁТНЫХ", "чётный"),
                         ("порождёнными", "порождённый")] do
     unless (dictionary[normalize word]?.getD #[]).any (·.lemma == lemma) do throwError "lost reading for {word}"
-  unless !dictionary.contains "четных" && !dictionary.contains "порожденными" do
-    throwError "ё and е were conflated"
+  unless readingMask "четных" == 0 && readingMask "чётных" != 0 &&
+      !dictionary.contains "порожденными" do throwError "ё and е were conflated"
+  unless hasCase (readingMask "сумм") .gen && !dictionary.contains "сумем" do
+    throwError "incorrect genitive plural of сумма"
+  let check := checkSpellingWith dictionary.contains
+  unless (check "ТЕОРЕТИКО‑МНОЖЕСТВЕННЫЕ понятия $A_α$; все и всё.").isOk &&
+      (check "четных чисел").isOk && !(check "теоретико-мноежственные").isOk &&
+      !(check "элементoв").isOk && !(check "понятие тттмножества").isOk &&
+      !(check "понятие $A").isOk do throwError "chapter spelling check failed"
 
 end Ochevidnost.Morphology
