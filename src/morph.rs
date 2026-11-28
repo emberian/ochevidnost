@@ -1,7 +1,7 @@
 //! Russian inflectional morphology, dynamic paradigm synthesis, and exact 36-cell
 //! (`6 cases × 2 numbers × 3 genders` in `u64`) agreement unification for mathematical prose.
 //!
-//! Eliminates cross-cell Cartesian phantoms (`Astra` #1) by storing the exact 36-bit
+//! Eliminates cross-cell Cartesian phantoms by storing the exact 36-bit
 //! relation `cells: u64` alongside its `(CaseMask, NumMask, GenderMask)` projections.
 
 use std::collections::HashMap;

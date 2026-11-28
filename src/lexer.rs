@@ -1311,7 +1311,7 @@ mod tests {
             panic!("expected Euclidean sum under sqrt");
         }
 
-        // Cauchy-Bunyakovsky & Lagrange double sum scoping (`Astra` §6 row 4!):
+        // Cauchy-Bunyakovsky & Lagrange double sum scoping:
         let cb = parse_math_span("(\\sum_{k=1}^{n} a_k * b_k)^2 \\leqslant \\sum_{k=1}^{n} a_k^2 * \\sum_{k=1}^{n} b_k^2").unwrap();
         if let MathNode::Formula(MathFormula::Rel(RelOp::Le, lhs, MathExpr::Bin(BinOp::Mul, s1, s2))) = cb {
             let mut fvs = Vec::new();

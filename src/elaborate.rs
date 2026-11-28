@@ -2,10 +2,10 @@
 //!
 //! Elaborates parsed `.och` ASTs (`Document`) together with the dynamic
 //! Russian lexicon (`DynamicEnv`) into self-contained, Mathlib-compatible
-//! Lean 4 modules with `set_option autoImplicit false`, using the `ochevidno`
-//! (`очевидно`) evidence engine, deriving set-comprehension predicates directly
-//! from Russian participial/appositive syntax, emitting ontological guards (`FM4`),
-//! and running Glushkov's finite counterexample refuter (`src/refute.rs`).
+//! Lean 4 modules with `set_option autoImplicit false`, escaping Cyrillic
+//! declaration names in Lean 4 guillemets (`«...»`), deriving set-comprehension
+//! predicates directly from Russian participial/appositive syntax, emitting
+//! ontological guards (`FM4`), and running Glushkov's counterexample refuter.
 
 use crate::ast::*;
 use crate::lexer::{BinOp, MathExpr, MathFormula, MathNode, RelOp};
@@ -37,6 +37,16 @@ impl<'a> Elaborator<'a> {
         }
     }
 
+    /// Quote a Lean 4 identifier in French guillemets `«...»` whenever it contains
+    /// Cyrillic characters (`U+0400..=U+04FF`).
+    fn q(ident: &str) -> String {
+        if ident.is_ascii() {
+            ident.to_string()
+        } else {
+            format!("«{ident}»")
+        }
+    }
+
     pub fn elaborate_document(
         &mut self,
         doc: &Document,
@@ -46,7 +56,7 @@ impl<'a> Elaborator<'a> {
         out.push_str("import Mathlib\n");
         out.push_str("import Ochevidnost.Tactic\n\n");
         out.push_str("set_option autoImplicit false\n\n");
-        out.push_str(&format!("/-- {module_doc} -/\n"));
+        out.push_str(&format!("/-! {module_doc} -/\n"));
         out.push_str("noncomputable section\n");
         out.push_str("open Classical Set Finset BigOperators\n\n");
 
@@ -77,7 +87,7 @@ impl<'a> Elaborator<'a> {
     fn elaborate_top_item(&mut self, item: &TopItem, out: &mut String) -> Result<(), String> {
         match item {
             TopItem::Prose { text, .. } => {
-                out.push_str(&format!("/--\n{}\n-/\n\n", text.replace("-/", "- /")));
+                out.push_str(&format!("/-!\n{}\n-/\n\n", text.replace("-/", "- /")));
             }
             TopItem::PreTypeConvention {
                 target_np,
@@ -138,7 +148,7 @@ impl<'a> Elaborator<'a> {
                 ));
                 if self.has_metric_bundle {
                     out.push_str(
-                        "instance : CoeSort KolmogorovMetricSpace.{u} (Type u) := ⟨KolmogorovMetricSpace.X⟩\n\n",
+                        "instance KolmogorovMetricSpace.instCoeSort.{u} : CoeSort KolmogorovMetricSpace.{u} (Type u) := ⟨KolmogorovMetricSpace.X⟩\n\n",
                     );
                     out.push_str(
                         "/-- Метрика в смысле Колмогорова–Фомина на фиксированном носителе `X` и точная двусторонняя эквивалентность (`≃`) со структурой `MetricSpace X` в Mathlib. -/\n",
@@ -147,9 +157,9 @@ impl<'a> Elaborator<'a> {
                     out.push_str("  ρ : X → X → ℝ\n");
                     out.push_str("  dist_nonneg : ∀ (x y : X), 0 ≤ ρ x y\n");
                     out.push_str("  eq_of_dist_eq_zero_iff : ∀ (x y : X), ρ x y = 0 ↔ x = y\n");
-                    out.push_str("  аксиома_симметрии : ∀ (x y : X), ρ x y = ρ y x\n");
+                    out.push_str("  «аксиома_симметрии» : ∀ (x y : X), ρ x y = ρ y x\n");
                     out.push_str(
-                        "  аксиома_треугольника : ∀ (x y z : X), ρ x z ≤ ρ x y + ρ y z\n\n",
+                        "  «аксиома_треугольника» : ∀ (x y z : X), ρ x z ≤ ρ x y + ρ y z\n\n",
                     );
                     out.push_str(
                         "def KolmogorovMetricOn.equivMathlib.{u} (X : Type u) : KolmogorovMetricOn.{u} X ≃ MetricSpace X where\n",
@@ -157,31 +167,33 @@ impl<'a> Elaborator<'a> {
                     out.push_str("  toFun M := {\n");
                     out.push_str("    dist := M.ρ\n");
                     out.push_str("    dist_self := fun x => (M.eq_of_dist_eq_zero_iff x x).mpr rfl\n");
-                    out.push_str("    dist_comm := M.аксиома_симметрии\n");
-                    out.push_str("    dist_triangle := M.аксиома_треугольника\n");
+                    out.push_str("    dist_comm := M.«аксиома_симметрии»\n");
+                    out.push_str("    dist_triangle := M.«аксиома_треугольника»\n");
                     out.push_str(
                         "    eq_of_dist_eq_zero := fun {x y} h => (M.eq_of_dist_eq_zero_iff x y).mp h\n",
                     );
                     out.push_str("  }\n");
-                    out.push_str("  invFun MS := {\n");
-                    out.push_str("    ρ := @dist X MS.toDist\n");
-                    out.push_str("    dist_nonneg := @dist_nonneg X MS.toPseudoMetricSpace\n");
-                    out.push_str("    eq_of_dist_eq_zero_iff := fun x y => @dist_eq_zero X MS x y\n");
-                    out.push_str("    аксиома_симметрии := @dist_comm X MS.toPseudoMetricSpace\n");
-                    out.push_str("    аксиома_треугольника := @dist_triangle X MS.toPseudoMetricSpace\n");
-                    out.push_str("  }\n");
+                    out.push_str("  invFun MS := by\n");
+                    out.push_str("    letI : MetricSpace X := MS\n");
+                    out.push_str("    exact {\n");
+                    out.push_str("      ρ := dist\n");
+                    out.push_str("      dist_nonneg := fun _ _ => _root_.dist_nonneg\n");
+                    out.push_str("      eq_of_dist_eq_zero_iff := fun x y => _root_.dist_eq_zero\n");
+                    out.push_str("      «аксиома_симметрии» := _root_.dist_comm\n");
+                    out.push_str("      «аксиома_треугольника» := _root_.dist_triangle\n");
+                    out.push_str("    }\n");
                     out.push_str("  left_inv M := by cases M; rfl\n");
                     out.push_str("  right_inv MS := MetricSpace.ext rfl\n\n");
 
                     out.push_str(
-                        "def KolmogorovMetricSpace.toMathlibMetricSpace.{u} (R : KolmogorovMetricSpace.{u}) : MetricSpace R.X :=\n",
+                        "abbrev KolmogorovMetricSpace.toMathlibMetricSpace.{u} (R : KolmogorovMetricSpace.{u}) : MetricSpace R.X :=\n",
                     );
                     out.push_str("  (KolmogorovMetricOn.equivMathlib R.X).toFun {\n");
                     out.push_str("    ρ := R.ρ\n");
                     out.push_str("    dist_nonneg := R.dist_nonneg\n");
                     out.push_str("    eq_of_dist_eq_zero_iff := R.eq_of_dist_eq_zero_iff\n");
-                    out.push_str("    аксиома_симметрии := R.аксиома_симметрии\n");
-                    out.push_str("    аксиома_треугольника := R.аксиома_треугольника\n");
+                    out.push_str("    «аксиома_симметрии» := R.«аксиома_симметрии»\n");
+                    out.push_str("    «аксиома_треугольника» := R.«аксиома_треугольника»\n");
                     out.push_str("  }\n\n");
 
                     out.push_str(
@@ -190,8 +202,8 @@ impl<'a> Elaborator<'a> {
                     out.push_str("  let M := (KolmogorovMetricOn.equivMathlib X).invFun MS\n");
                     out.push_str("  { X := X, ρ := M.ρ, dist_nonneg := M.dist_nonneg,\n");
                     out.push_str("    eq_of_dist_eq_zero_iff := M.eq_of_dist_eq_zero_iff,\n");
-                    out.push_str("    аксиома_симметрии := M.аксиома_симметрии,\n");
-                    out.push_str("    аксиома_треугольника := M.аксиома_треугольника }\n\n");
+                    out.push_str("    «аксиома_симметрии» := M.«аксиома_симметрии»,\n");
+                    out.push_str("    «аксиома_треугольника» := M.«аксиома_треугольника» }\n\n");
                 }
             }
             TopItem::NotionDef {
@@ -289,8 +301,6 @@ impl<'a> Elaborator<'a> {
             ));
         }
 
-        // Preserve declared domain variable order (`для любых x и y из X`) first,
-        // followed by any fresh point variables (`z`) in appearance order!
         for ax in axioms {
             let mut raw_vars = Vec::new();
             ax.formula.collect_vars(&mut raw_vars);
@@ -310,9 +320,9 @@ impl<'a> Elaborator<'a> {
 
             let field_name = match ax.index {
                 1 => "eq_of_dist_eq_zero_iff".to_string(),
-                2 => "аксиома_симметрии".to_string(),
-                3 => "аксиома_треугольника".to_string(),
-                k => format!("аксиома_{k}"),
+                2 => "«аксиома_симметрии»".to_string(),
+                3 => "«аксиома_треугольника»".to_string(),
+                k => format!("«аксиома_{k}»"),
             };
             let lean_prop =
                 self.render_formula_lean(&ax.formula, Some((&operation.fn_name, op_var)));
@@ -344,16 +354,11 @@ impl<'a> Elaborator<'a> {
         Ok(())
     }
 
-    /// Derive a Lean set-comprehension or expression directly from the parsed Russian
-    /// `definiens` NP (`множество, состоящее из всех элементов, принадлежащих ...` /
-    /// `совокупность элементов из $A$, не содержащихся в $B$` / appositive `$A \triangle B = ...$`)!
     fn compile_set_definiens(&self, definiens: &NounPhrase) -> Option<(SetDefKind, String)> {
-        // 1. Appositive equation on `definiens.sym` (e.g. `множество $A \triangle B = (A \setminus B) \cup (B \setminus A)$`):
         if let Some(MathNode::Formula(MathFormula::Rel(RelOp::Eq, _lhs, rhs))) = &definiens.sym {
             return Some((SetDefKind::BinaryOp, Self::render_set_expr_lean(rhs)));
         }
 
-        // 2. `совокупность элементов из $A$, не содержащихся в $B$` (Set difference):
         let mut from_set: Option<String> = None;
         for pp in &definiens.pp_complements {
             if pp.prep == "из" {
@@ -371,7 +376,6 @@ impl<'a> Elaborator<'a> {
                 }
             }
         }
-        // Gather all inner & outer participial clauses on `definiens`:
         let mut all_ptcps: Vec<&ParticipleClause> = definiens.participles.iter().collect();
         for gc in &definiens.gen_complements {
             all_ptcps.extend(gc.participles.iter());
@@ -463,7 +467,6 @@ impl<'a> Elaborator<'a> {
     ) -> Result<(), String> {
         let key = definiendum_instr.concept_key();
 
-        // Conditional binary relation definition (`Если $x ∈ A \implies x ∈ B$, то мы называем $A$ подмножеством множества $B$ и пишем $A \subset B$`):
         if let Some(Statement::Math(cond_f)) = condition {
             if key.contains("подмножество") {
                 let a = target_var.unwrap_or("A");
@@ -472,37 +475,35 @@ impl<'a> Elaborator<'a> {
                     "/-- Определение подмножества (`{a} ⊆ B`), выведенное из условия `{cond_lean}`. -/\n"
                 ));
                 out.push_str(&format!(
-                    "def ЯвляетсяПодмножеством {{α : Type u}} (A B : Set α) : Prop := ∀ x : α, {cond_lean}\n\n"
+                    "def «ЯвляетсяПодмножеством» {{α : Type u}} (A B : Set α) : Prop := ∀ x : α, {cond_lean}\n\n"
                 ));
                 out.push_str(
-                    "theorem ЯвляетсяПодмножеством_iff_subset {α : Type u} (A B : Set α) :\n    ЯвляетсяПодмножеством A B ↔ A ⊆ B := Iff.rfl\n\n",
+                    "theorem «ЯвляетсяПодмножеством_iff_subset» {α : Type u} (A B : Set α) :\n    «ЯвляетсяПодмножеством» A B ↔ A ⊆ B := Iff.rfl\n\n",
                 );
                 return Ok(());
             }
         }
 
-        // Compositionally compile set-operation definiens (`объединение`, `пересечение`, `разность`, `симметрическая разность`, `дополнение`, and indexed families!):
         if let Some(def_np) = definiens {
             if let Some((kind_tag, rhs_set_lean)) = self.compile_set_definiens(def_np) {
                 match kind_tag {
                     SetDefKind::BinaryOp => {
-                        // Determine canonical Lean identifier & symbolic operator bridge from `definiendum_instr.sym`!
                         let (lean_def_name, bridge_thm) = match &definiendum_instr.sym {
                             Some(MathNode::Formula(MathFormula::Rel(
                                 RelOp::Eq,
                                 _,
                                 MathExpr::Bin(BinOp::Union, _, _),
                             ))) => (
-                                "ОбъединениеМножеств",
-                                Some(("ОбъединениеМножеств_eq_union", "A ∪ B")),
+                                "«ОбъединениеМножеств»",
+                                Some(("«ОбъединениеМножеств_eq_union»", "A ∪ B")),
                             ),
                             Some(MathNode::Formula(MathFormula::Rel(
                                 RelOp::Eq,
                                 _,
                                 MathExpr::Bin(BinOp::Inter, _, _),
                             ))) => (
-                                "ПересечениеМножеств",
-                                Some(("ПересечениеМножеств_eq_inter", "A ∩ B")),
+                                "«ПересечениеМножеств»",
+                                Some(("«ПересечениеМножеств_eq_inter»", "A ∩ B")),
                             ),
                             Some(MathNode::Formula(MathFormula::Rel(
                                 RelOp::Eq,
@@ -511,21 +512,25 @@ impl<'a> Elaborator<'a> {
                             ))) => {
                                 if key.contains("дополнение") {
                                     (
-                                        "ДополнениеМножества",
-                                        Some(("ДополнениеМножества_eq_diff", "A \\ B")),
+                                        "«ДополнениеМножества»",
+                                        Some(("«ДополнениеМножества_eq_diff»", "A \\ B")),
                                     )
                                 } else {
                                     (
-                                        "РазностьМножеств",
-                                        Some(("РазностьМножеств_eq_diff", "A \\ B")),
+                                        "«РазностьМножеств»",
+                                        Some(("«РазностьМножеств_eq_diff»", "A \\ B")),
                                     )
                                 }
                             }
                             _ if key.contains("симметрический разность") => (
-                                "СимметрическаяРазность",
-                                Some(("СимметрическаяРазность_eq_symmDiff", "symmDiff A B")),
+                                "«СимметрическаяРазность»",
+                                Some(("«СимметрическаяРазность_eq_symmDiff»", "symmDiff A B")),
                             ),
-                            _ => return Err(format!("line {line}: unrecognized binary set notion `{key}`")),
+                            _ => {
+                                return Err(format!(
+                                    "line {line}: unrecognized binary set notion `{key}`"
+                                ))
+                            }
                         };
                         out.push_str(&format!(
                             "/-- Определение операции `{key}`, выведенное из русского причастного/аппозитивного определения: `{rhs_set_lean}`. -/\n"
@@ -543,9 +548,17 @@ impl<'a> Elaborator<'a> {
                     SetDefKind::IndexedFamily => {
                         let is_union = rhs_set_lean.contains("∃");
                         let (lean_def_name, thm_name, mathlib_op) = if is_union {
-                            ("ОбъединениеСемейства", "ОбъединениеСемейства_eq_iUnion", "⋃ i, A i")
+                            (
+                                "«ОбъединениеСемейства»",
+                                "«ОбъединениеСемейства_eq_iUnion»",
+                                "⋃ i, A i",
+                            )
                         } else {
-                            ("ПересечениеСемейства", "ПересечениеСемейства_eq_iInter", "⋂ i, A i")
+                            (
+                                "«ПересечениеСемейства»",
+                                "«ПересечениеСемейства_eq_iInter»",
+                                "⋂ i, A i",
+                            )
                         };
                         out.push_str(&format!(
                             "/-- Определение теоретико-множественной операции над индексированным семейством (`{key}`, Колмогоров–Фомин, Гл. I, § 1, с. 18). -/\n"
@@ -554,7 +567,7 @@ impl<'a> Elaborator<'a> {
                             "def {lean_def_name} {{α ι : Type u}} (A : ι → Set α) : Set α := {rhs_set_lean}\n\n"
                         ));
                         out.push_str(&format!(
-                            "@[simp] theorem {thm_name} {{α ι : Type u}} (A : ι → Set α) :\n    {lean_def_name} A = {mathlib_op} := by ext x; simp\n\n"
+                            "@[simp] theorem {thm_name} {{α ι : Type u}} (A : ι → Set α) :\n    {lean_def_name} A = {mathlib_op} := by ext x; simp [{lean_def_name}]\n\n"
                         ));
                         return Ok(());
                     }
@@ -583,10 +596,10 @@ impl<'a> Elaborator<'a> {
                 "/-- Определение собственного подмножества (Колмогоров–Фомин, Гл. I, § 1, с. 17): подмножество `A ⊆ X`, отличное от `X` и от `∅`.\n    Внимание: в отличие от стандартного `A ⊂ X` (`ssubset`) в Mathlib, Колмогоров и Фомин исключают также `∅`! -/\n",
             );
             out.push_str(
-                "def СобственноеПодмножество {α : Type u} (A X : Set α) : Prop :=\n  A ⊆ X ∧ A ≠ X ∧ A ≠ (∅ : Set α)\n\n",
+                "def «СобственноеПодмножество» {α : Type u} (A X : Set α) : Prop :=\n  A ⊆ X ∧ A ≠ X ∧ A ≠ (∅ : Set α)\n\n",
             );
             out.push_str(
-                "theorem СобственноеПодмножество_iff_ssubset_and_nonempty {α : Type u} (A X : Set α) :\n    СобственноеПодмножество A X ↔ (A ⊂ X ∧ A ≠ ∅) := by\n  simp [СобственноеПодмножество, ssubset_iff_subset_ne, and_assoc]\n\n",
+                "theorem «СобственноеПодмножество_iff_ssubset_and_nonempty» {α : Type u} (A X : Set α) :\n    «СобственноеПодмножество» A X ↔ (A ⊂ X ∧ A ≠ ∅) := by\n  rw [«СобственноеПодмножество», Set.ssubset_iff_subset_ne, and_assoc]\n\n",
             );
         } else if restrictions
             .iter()
@@ -596,9 +609,9 @@ impl<'a> Elaborator<'a> {
             out.push_str(
                 "/-- Определение пустого множества (`не содержащего ни одного элемента`, Колмогоров–Фомин, Гл. I, § 1, с. 17). -/\n",
             );
-            out.push_str("def Пустое {α : Type u} (A : Set α) : Prop := ∀ x : α, x ∉ A\n\n");
+            out.push_str("def «Пустое» {α : Type u} (A : Set α) : Prop := ∀ x : α, x ∉ A\n\n");
             out.push_str(
-                "theorem Пустое_iff_eq_empty {α : Type u} (A : Set α) : Пустое A ↔ A = ∅ := Set.eq_empty_iff_forall_not_mem.symm\n\n",
+                "theorem «Пустое_iff_eq_empty» {α : Type u} (A : Set α) : «Пустое» A ↔ A = ∅ := by\n  constructor\n  · intro h; ext x; simp [h x]\n  · rintro rfl x hx; cases hx\n\n",
             );
         } else {
             out.push_str(&format!(
@@ -638,7 +651,7 @@ impl<'a> Elaborator<'a> {
                         }
                     }
                 }
-                let def_name = if alias_instr
+                let raw_name = if alias_instr
                     .as_ref()
                     .is_some_and(|a| a.concept_key().contains("изолированный"))
                 {
@@ -646,6 +659,7 @@ impl<'a> Elaborator<'a> {
                 } else {
                     self.fresh_name("пример_метрики", label)
                 };
+                let q_def = Self::q(&raw_name);
                 let xv = if let Some(MathExpr::Ident(s)) = args.first() {
                     s.as_str()
                 } else {
@@ -661,14 +675,14 @@ impl<'a> Elaborator<'a> {
                     "/-- Пример 1 (Колмогоров–Фомин, Гл. II, § 1, с. 55): метрическое пространство изолированных точек. -/\n",
                 );
                 out.push_str(&format!(
-                    "def {def_name}.{{u}} (X : Type u) : KolmogorovMetricSpace.{{u}} where\n"
+                    "def {q_def}.{{u}} (X : Type u) : KolmogorovMetricSpace.{{u}} where\n"
                 ));
                 out.push_str("  X := X\n");
                 out.push_str(&format!("  ρ {xv} {yv} := {rhs_lean}\n"));
                 out.push_str("  dist_nonneg := by intro x y; ochevidno\n");
                 out.push_str("  eq_of_dist_eq_zero_iff := by intro x y; ochevidno\n");
-                out.push_str("  аксиома_симметрии := by intro x y; ochevidno\n");
-                out.push_str("  аксиома_треугольника := by intro x y z; ochevidno\n\n");
+                out.push_str("  «аксиома_симметрии» := by intro x y; ochevidno\n");
+                out.push_str("  «аксиома_треугольника» := by intro x y z; ochevidno\n\n");
             }
             GoalKind::Statement(st) => {
                 self.elaborate_statement_proposition(
@@ -705,6 +719,7 @@ impl<'a> Elaborator<'a> {
             PropKind::Exercise => "упражнение",
         };
         let decl_name = self.fresh_name(prefix, label);
+        let q_decl = Self::q(&decl_name);
 
         match st {
             Statement::FormsStructure {
@@ -734,19 +749,24 @@ impl<'a> Elaborator<'a> {
                     };
                     let rad_lean = self.render_expr_lean(radicand);
                     let rhs_lean = self.render_expr_lean(rhs);
+                    let q_rad = Self::q(&format!("{decl_name}_radicand_nonneg"));
+                    let q_lag = Self::q(&format!("{decl_name}_lagrange_identity"));
+                    let q_cb = Self::q(&format!("{decl_name}_cauchy_bunyakovsky"));
+                    let q_mink = Self::q(&format!("{decl_name}_minkowski"));
+                    let q_euc = Self::q(&format!("{decl_name}_eq_mathlib_euclideanSpace"));
+
                     out.push_str(&format!(
                         "/-- Онтологическая проверка для `{decl_name}` (`FM4`: неотрицательность подкоренного выражения `0 ≤ ∑ (y_k - x_k)^2`). -/\n"
                     ));
                     out.push_str(&format!(
-                        "lemma {decl_name}_radicand_nonneg (n : ℕ) ({xv} {yv} : Fin n → ℝ) : 0 ≤ {rad_lean} := by\n  ochevidno\n\n"
+                        "lemma {q_rad} (n : ℕ) ({xv} {yv} : Fin n → ℝ) : 0 ≤ {rad_lean} := by\n  ochevidno\n\n"
                     ));
 
-                    // Footnote 1 on p. 55: Lagrange's double-sum identity!
                     out.push_str(
                         "/-- Тождество Лагранжа (Колмогоров–Фомин, Гл. II, § 1, с. 55, сноска 1):\n    `(∑ a_k b_k)^2 = (∑ a_k^2)(∑ b_k^2) - (1/2) ∑_i ∑_j (a_i b_j - b_i a_j)^2`. -/\n",
                     );
                     out.push_str(&format!(
-                        "theorem {decl_name}_lagrange_identity (n : ℕ) (a b : Fin n → ℝ) :\n"
+                        "theorem {q_lag} (n : ℕ) (a b : Fin n → ℝ) :\n"
                     ));
                     out.push_str("    (∑ k : Fin n, a k * b k) ^ 2 =\n");
                     out.push_str("      (∑ k : Fin n, (a k) ^ 2) * (∑ k : Fin n, (b k) ^ 2) -\n");
@@ -769,12 +789,12 @@ impl<'a> Elaborator<'a> {
                         "/-- Неравенство Коши–Буняковского (с. 55, формула (4)), доказанное непосредственно из тождества Лагранжа (сноска 1). -/\n",
                     );
                     out.push_str(&format!(
-                        "theorem {decl_name}_cauchy_bunyakovsky (n : ℕ) (a b : Fin n → ℝ) :\n"
+                        "theorem {q_cb} (n : ℕ) (a b : Fin n → ℝ) :\n"
                     ));
                     out.push_str(
                         "    (∑ k : Fin n, a k * b k) ^ 2 ≤ (∑ k : Fin n, (a k) ^ 2) * (∑ k : Fin n, (b k) ^ 2) := by\n",
                     );
-                    out.push_str(&format!("  rw [{decl_name}_lagrange_identity]\n"));
+                    out.push_str(&format!("  rw [{q_lag}]\n"));
                     out.push_str("  have h_nonneg : 0 ≤ ∑ i : Fin n, ∑ j : Fin n, (a i * b j - b i * a j) ^ 2 :=\n");
                     out.push_str("    Finset.sum_nonneg (fun _ _ => Finset.sum_nonneg (fun _ _ => sq_nonneg _))\n");
                     out.push_str("  linarith\n\n");
@@ -783,14 +803,14 @@ impl<'a> Elaborator<'a> {
                         "/-- Неравенство Минковского (аксиома треугольника в `ℝ^n`, с. 55–56, формулы (2)–(3)), полученное подстановкой `a_k = y_k - x_k`, `b_k = z_k - y_k`. -/\n",
                     );
                     out.push_str(&format!(
-                        "theorem {decl_name}_minkowski (n : ℕ) (x y z : Fin n → ℝ) :\n    Real.sqrt (∑ k : Fin n, (z k - x k) ^ 2) ≤\n      Real.sqrt (∑ k : Fin n, (y k - x k) ^ 2) + Real.sqrt (∑ k : Fin n, (z k - y k) ^ 2) := by\n"
+                        "theorem {q_mink} (n : ℕ) (x y z : Fin n → ℝ) :\n    Real.sqrt (∑ k : Fin n, (z k - x k) ^ 2) ≤\n      Real.sqrt (∑ k : Fin n, (y k - x k) ^ 2) + Real.sqrt (∑ k : Fin n, (z k - y k) ^ 2) := by\n"
                     ));
                     out.push_str("  let a : Fin n → ℝ := fun k => y k - x k\n");
                     out.push_str("  let b : Fin n → ℝ := fun k => z k - y k\n");
                     out.push_str("  have h_decomp : ∀ k : Fin n, z k - x k = a k + b k := by intro k; dsimp [a, b]; ring\n");
                     out.push_str("  have h_sum_eq : (∑ k : Fin n, (z k - x k) ^ 2) = ∑ k : Fin n, (a k + b k) ^ 2 := by\n    refine Finset.sum_congr rfl (fun k _ => ?_); rw [h_decomp k]\n");
                     out.push_str("  rw [h_sum_eq]\n");
-                    out.push_str(&format!("  have h_cb := {decl_name}_cauchy_bunyakovsky n a b\n"));
+                    out.push_str(&format!("  have h_cb := {q_cb} n a b\n"));
                     out.push_str("  exact ochevidno_euclidean_triangle n a b h_cb\n\n");
 
                     out.push_str(&format!(
@@ -799,7 +819,7 @@ impl<'a> Elaborator<'a> {
                         target_np.concept_key()
                     ));
                     out.push_str(&format!(
-                        "def {decl_name} (n : ℕ) : KolmogorovMetricSpace.{{0}} where\n"
+                        "def {q_decl} (n : ℕ) : KolmogorovMetricSpace.{{0}} where\n"
                     ));
                     out.push_str("  X := Fin n → ℝ\n");
                     out.push_str(&format!("  ρ {xv} {yv} := {rhs_lean}\n"));
@@ -807,31 +827,31 @@ impl<'a> Elaborator<'a> {
                     out.push_str(
                         "  eq_of_dist_eq_zero_iff := by intro x y; exact ochevidno_euclidean_eq_zero n x y\n",
                     );
-                    out.push_str("  аксиома_симметрии := by\n    intro x y\n    congr 1\n    refine Finset.sum_congr rfl (fun k _ => ?_)\n    ring\n");
+                    out.push_str("  «аксиома_симметрии» := by\n    intro x y\n    congr 1\n    refine Finset.sum_congr rfl (fun k _ => ?_)\n    ring\n");
                     out.push_str(&format!(
-                        "  аксиома_треугольника := {decl_name}_minkowski n\n\n"
+                        "  «аксиома_треугольника» := {q_mink} n\n\n"
                     ));
 
-                    // Mathlib `EuclideanSpace ℝ (Fin n)` coordinate-distance agreement theorem!
                     out.push_str(&format!(
-                        "/-- Согласованность расстояния `{decl_name}` с метрикой `EuclideanSpace ℝ (Fin n)` в Mathlib. -/\n"
+                        "/-- Согласованность расстояния `{decl_name}` с метрикой `EuclideanSpace ℝ (Fin n)` (`PiLp 2`) в Mathlib. -/\n"
                     ));
                     out.push_str(&format!(
-                        "theorem {decl_name}_eq_mathlib_euclideanSpace (n : ℕ) (x y : Fin n → ℝ) :\n    ({decl_name} n).ρ x y = dist (WithLp.equiv 2 (Fin n → ℝ) |>.symm x) (WithLp.equiv 2 (Fin n → ℝ) |>.symm y) := by\n"
+                        "theorem {q_euc} (n : ℕ) (x y : Fin n → ℝ) :\n    ({q_decl} n).ρ x y = @dist (EuclideanSpace ℝ (Fin n)) _ (WithLp.toLp 2 x) (WithLp.toLp 2 y) := by\n"
                     ));
-                    out.push_str("  rw [EuclideanSpace.dist_eq]\n");
-                    out.push_str("  dsimp [пример_Евклидово]\n");
+                    out.push_str("  rw [PiLp.dist_eq_of_L2]\n");
+                    out.push_str(&format!("  dsimp [{q_decl}]\n"));
                     out.push_str("  congr 1\n");
                     out.push_str("  refine Finset.sum_congr rfl (fun k _ => ?_)\n");
-                    out.push_str("  rw [Real.dist_eq, sq_abs]\n");
+                    out.push_str("  simp only [Real.dist_eq, sq_abs]\n");
                     out.push_str("  ring\n\n");
                 } else if matches!(rhs, MathExpr::Sum { .. }) {
                     let rhs_lean = self.render_expr_lean(rhs);
+                    let q_l1 = Self::q(&format!("{decl_name}_eq_mathlib_piLp_one"));
                     out.push_str(
                         "/-- Пример 4 (`ℝ_1^n`, Колмогоров–Фомин, Гл. II, § 1, с. 56): манхэттенская метрика `ρ₁(x, y) = ∑ |x_k - y_k|`. -/\n",
                     );
                     out.push_str(&format!(
-                        "def {decl_name} (n : ℕ) : KolmogorovMetricSpace.{{0}} where\n"
+                        "def {q_decl} (n : ℕ) : KolmogorovMetricSpace.{{0}} where\n"
                     ));
                     out.push_str("  X := Fin n → ℝ\n");
                     out.push_str(&format!("  ρ {xv} {yv} := {rhs_lean}\n"));
@@ -841,28 +861,27 @@ impl<'a> Elaborator<'a> {
                     out.push_str(
                         "  eq_of_dist_eq_zero_iff := by intro x y; exact ochevidno_l1_eq_zero n x y\n",
                     );
-                    out.push_str("  аксиома_симметрии := by\n    intro x y\n    refine Finset.sum_congr rfl (fun k _ => ?_)\n    exact abs_sub_comm (x k) (y k)\n");
-                    out.push_str("  аксиома_треугольника := by\n    intro x y z\n    calc (∑ k : Fin n, |x k - z k|)\n        ≤ ∑ k : Fin n, (|x k - y k| + |y k - z k|) := Finset.sum_le_sum (fun k _ => abs_sub_le (x k) (y k) (z k))\n      _ = (∑ k : Fin n, |x k - y k|) + (∑ k : Fin n, |y k - z k|) := Finset.sum_add_distrib\n\n");
+                    out.push_str("  «аксиома_симметрии» := by\n    intro x y\n    refine Finset.sum_congr rfl (fun k _ => ?_)\n    exact abs_sub_comm (x k) (y k)\n");
+                    out.push_str("  «аксиома_треугольника» := by\n    intro x y z\n    calc (∑ k : Fin n, |x k - z k|)\n        ≤ ∑ k : Fin n, (|x k - y k| + |y k - z k|) := Finset.sum_le_sum (fun k _ => abs_sub_le (x k) (y k) (z k))\n      _ = (∑ k : Fin n, |x k - y k|) + (∑ k : Fin n, |y k - z k|) := Finset.sum_add_distrib\n\n");
 
-                    // Mathlib `PiLp 1` coordinate-distance agreement theorem!
                     out.push_str(&format!(
                         "/-- Согласованность расстояния `{decl_name}` с метрикой `PiLp 1 (fun _ : Fin n => ℝ)` в Mathlib. -/\n"
                     ));
                     out.push_str(&format!(
-                        "theorem {decl_name}_eq_mathlib_piLp_one (n : ℕ) (x y : Fin n → ℝ) :\n    ({decl_name} n).ρ x y = @dist (PiLp 1 (fun _ : Fin n => ℝ)) _ ((WithLp.equiv 1 (Fin n → ℝ)).symm x) ((WithLp.equiv 1 (Fin n → ℝ)).symm y) := by\n"
+                        "theorem {q_l1} (n : ℕ) (x y : Fin n → ℝ) :\n    ({q_decl} n).ρ x y = @dist (PiLp 1 (fun _ : Fin n => ℝ)) _ (WithLp.toLp 1 x) (WithLp.toLp 1 y) := by\n"
                     ));
                     out.push_str("  rw [PiLp.dist_eq_of_L1]\n");
+                    out.push_str(&format!("  dsimp [{q_decl}]\n"));
                     out.push_str("  refine Finset.sum_congr rfl (fun k _ => ?_)\n");
-                    out.push_str("  simp [Real.norm_eq_abs]\n\n");
+                    out.push_str("  simp only [Real.dist_eq]\n\n");
                 } else if matches!(rhs, MathExpr::MaxRange { .. }) {
-                    // Example 5 (`ℝ_∞^n`, Kolmogorov-Fomin p. 56): Chebyshev metric `\rho_\infty(x, y) = \max_{1 \le k \le n} |x_k - y_k|`!
-                    // Requires explicit ontological hypothesis `[NeZero n]` (`1 ≤ n`) so `Finset.univ : Finset (Fin n)` is nonempty (`FM4`)!
                     let rhs_lean = self.render_expr_lean(rhs);
+                    let q_linf = Self::q(&format!("{decl_name}_eq_mathlib_pi_dist"));
                     out.push_str(
                         "/-- Пример 5 (`ℝ_∞^n`, Колмогоров–Фомин, Гл. II, § 1, с. 56): чебышевская метрика `ρ_∞(x, y) = max_{1 ≤ k ≤ n} |x_k - y_k|`.\n    Онтологическое условие (`FM4`): максимум по `1 ≤ k ≤ n` требует непустоты индексного множества `[NeZero n]` (`n ≥ 1`). -/\n",
                     );
                     out.push_str(&format!(
-                        "def {decl_name} (n : ℕ) [NeZero n] : KolmogorovMetricSpace.{{0}} where\n"
+                        "def {q_decl} (n : ℕ) [NeZero n] : KolmogorovMetricSpace.{{0}} where\n"
                     ));
                     out.push_str("  X := Fin n → ℝ\n");
                     out.push_str(&format!("  ρ {xv} {yv} := {rhs_lean}\n"));
@@ -873,17 +892,17 @@ impl<'a> Elaborator<'a> {
                         "  eq_of_dist_eq_zero_iff := by intro x y; exact ochevidno_linf_eq_zero n x y\n",
                     );
                     out.push_str(
-                        "  аксиома_симметрии := by intro x y; exact ochevidno_linf_symm n x y\n",
+                        "  «аксиома_симметрии» := by intro x y; exact ochevidno_linf_symm n x y\n",
                     );
                     out.push_str(
-                        "  аксиома_треугольника := by intro x y z; exact ochevidno_linf_triangle n x y z\n\n",
+                        "  «аксиома_треугольника» := by intro x y z; exact ochevidno_linf_triangle n x y z\n\n",
                     );
 
                     out.push_str(&format!(
                         "/-- Согласованность расстояния `{decl_name}` со стандартной sup-метрикой на `Fin n → ℝ` в Mathlib. -/\n"
                     ));
                     out.push_str(&format!(
-                        "theorem {decl_name}_eq_mathlib_pi_dist (n : ℕ) [NeZero n] (x y : Fin n → ℝ) :\n    ({decl_name} n).ρ x y = dist x y := by\n  exact ochevidno_linf_eq_pi_dist n x y\n\n"
+                        "theorem {q_linf} (n : ℕ) [NeZero n] (x y : Fin n → ℝ) :\n    ({q_decl} n).ρ x y = dist x y := by\n  exact ochevidno_linf_eq_pi_dist n x y\n\n"
                     ));
                 } else {
                     let rhs_lean = self.render_expr_lean(rhs);
@@ -891,14 +910,14 @@ impl<'a> Elaborator<'a> {
                         "/-- Пример 2 (`ℝ¹`, Колмогоров–Фомин, Гл. II, § 1, с. 55): вещественная прямая с расстоянием `ρ(x, y) = |x - y|`. -/\n",
                     );
                     out.push_str(&format!(
-                        "def {decl_name} : KolmogorovMetricSpace.{{0}} where\n"
+                        "def {q_decl} : KolmogorovMetricSpace.{{0}} where\n"
                     ));
                     out.push_str("  X := ℝ\n");
                     out.push_str(&format!("  ρ {xv} {yv} := {rhs_lean}\n"));
                     out.push_str("  dist_nonneg := by intro x y; ochevidno\n");
                     out.push_str("  eq_of_dist_eq_zero_iff := by intro x y; ochevidno\n");
-                    out.push_str("  аксиома_симметрии := by intro x y; ochevidno\n");
-                    out.push_str("  аксиома_треугольника := by intro x y z; ochevidno\n\n");
+                    out.push_str("  «аксиома_симметрии» := by intro x y; ochevidno\n");
+                    out.push_str("  «аксиома_треугольника» := by intro x y z; ochevidno\n\n");
                 }
             }
 
@@ -918,7 +937,7 @@ impl<'a> Elaborator<'a> {
                     "/-- Утверждение (Колмогоров–Фомин, Гл. I, § 1, с. 17): любое множество содержит `∅` в качестве подмножества. -/\n",
                 );
                 out.push_str(&format!(
-                    "theorem {decl_name} {{α : Type u}} (A : Set α) : (∅ : Set α) ⊆ A := by\n  ochevidno\n\n"
+                    "theorem {q_decl} {{α : Type u}} (A : Set α) : (∅ : Set α) ⊆ A := by\n  ochevidno\n\n"
                 ));
             }
 
@@ -929,11 +948,11 @@ impl<'a> Elaborator<'a> {
                         out.push_str(&format!("{}\n\n", refut.lean_counterexample_comment));
                         return Err(format!("line {line}: {}", refut.explanation_ru));
                     }
-                    let sub_name = format!("{decl_name}_{}", i + 1);
+                    let q_sub = Self::q(&format!("{decl_name}_{}", i + 1));
                     let binders = self.infer_set_binders_for_formula(f, assumptions);
                     let f_lean = self.render_formula_lean(f, None);
                     out.push_str(&format!(
-                        "theorem {sub_name} {binders} : {f_lean} := by\n  ochevidno\n\n"
+                        "theorem {q_sub} {binders} : {f_lean} := by\n  ochevidno\n\n"
                     ));
                 }
             }
@@ -948,7 +967,7 @@ impl<'a> Elaborator<'a> {
                 }
                 let binders = self.infer_binders_for_formula(f, assumptions);
                 let f_lean = self.render_formula_lean(f, None);
-                out.push_str(&format!("theorem {decl_name} {binders} : {f_lean} := by\n"));
+                out.push_str(&format!("theorem {q_decl} {binders} : {f_lean} := by\n"));
                 if let Some(steps) = proof {
                     self.elaborate_proof_block(f, steps, out)?;
                 } else {
@@ -966,10 +985,10 @@ impl<'a> Elaborator<'a> {
                             return Err(format!("line {line}: {}", refut.explanation_ru));
                         }
                     }
-                    let sub_name = format!("{decl_name}_{}", i + 1);
+                    let q_sub = Self::q(&format!("{decl_name}_{}", i + 1));
                     let binders = self.infer_binders_for_formula(f, assumptions);
                     let f_lean = self.render_formula_lean(f, None);
-                    out.push_str(&format!("theorem {sub_name} {binders} : {f_lean} := by\n"));
+                    out.push_str(&format!("theorem {q_sub} {binders} : {f_lean} := by\n"));
                     if i == 0 {
                         if let Some(steps) = proof {
                             self.elaborate_proof_block(f, steps, out)?;
@@ -1023,7 +1042,7 @@ impl<'a> Elaborator<'a> {
                         step_idx += 1;
                         let mf_lean = self.render_formula_lean(mf, None);
                         out.push_str(&format!(
-                            "    have h_{step_idx} : {mf_lean} := by ochevidno\n"
+                            "    have _h_{step_idx} : {mf_lean} := by ochevidno\n"
                         ));
                     }
                     _ => {}
@@ -1042,7 +1061,7 @@ impl<'a> Elaborator<'a> {
             {
                 step_idx += 1;
                 let mf_lean = self.render_formula_lean(mf, None);
-                out.push_str(&format!("  have h_{step_idx} : {mf_lean} := by ochevidno\n"));
+                out.push_str(&format!("  have _h_{step_idx} : {mf_lean} := by ochevidno\n"));
             }
         }
         out.push_str("  ochevidno\n");
@@ -1266,13 +1285,11 @@ impl<'a> Elaborator<'a> {
     fn render_formula_lean(&self, f: &MathFormula, fn_rename: Option<(&str, &str)>) -> String {
         match f {
             MathFormula::Rel(op, a, b) => {
-                let is_elem_mem = matches!(op, RelOp::Mem | RelOp::NotMem | RelOp::Ni | RelOp::NotNi);
+                let is_elem_mem =
+                    matches!(op, RelOp::Mem | RelOp::NotMem | RelOp::Ni | RelOp::NotNi);
                 let is_set_eq_or_sub = !is_elem_mem
                     && (self.set_universe_mode
-                        || matches!(
-                            op,
-                            RelOp::Subset | RelOp::ProperSubset | RelOp::Supset
-                        )
+                        || matches!(op, RelOp::Subset | RelOp::ProperSubset | RelOp::Supset)
                         || matches!(
                             a,
                             MathExpr::EmptySet
@@ -1303,7 +1320,8 @@ impl<'a> Elaborator<'a> {
                         (fn_rename, expr)
                     {
                         if head == from_fn {
-                            let ss: Vec<_> = args.iter().map(|x| self.render_expr_lean(x)).collect();
+                            let ss: Vec<_> =
+                                args.iter().map(|x| self.render_expr_lean(x)).collect();
                             return format!("({to_fn} {})", ss.join(" "));
                         }
                         self.render_expr_lean(expr)
@@ -1317,7 +1335,10 @@ impl<'a> Elaborator<'a> {
                 let (la, lb) = match op {
                     RelOp::Mem | RelOp::NotMem => (render_side(a, false), render_side(b, true)),
                     RelOp::Ni | RelOp::NotNi => (render_side(a, true), render_side(b, false)),
-                    _ => (render_side(a, is_set_eq_or_sub), render_side(b, is_set_eq_or_sub)),
+                    _ => (
+                        render_side(a, is_set_eq_or_sub),
+                        render_side(b, is_set_eq_or_sub),
+                    ),
                 };
                 match op {
                     RelOp::Eq => format!("{la} = {lb}"),
@@ -1405,9 +1426,15 @@ mod tests {
         let mut elab = Elaborator::new(&p.env);
         let res = elab.elaborate_document(&doc, "Test").unwrap();
         assert!(res.lean_source.contains("set_option autoImplicit false"));
-        assert!(res.lean_source.contains("аксиома_треугольника : ∀ (x y z : X),"));
-        assert!(res.lean_source.contains("def KolmogorovMetricOn.equivMathlib"));
-        assert!(res.lean_source.contains("def пространство_изолированных_точек"));
+        assert!(res
+            .lean_source
+            .contains("«аксиома_треугольника» : ∀ (x y z : X),"));
+        assert!(res
+            .lean_source
+            .contains("abbrev KolmogorovMetricSpace.toMathlibMetricSpace"));
+        assert!(res
+            .lean_source
+            .contains("def «пространство_изолированных_точек»"));
 
         let bad_src = r#"
 Пример Ложный. Множество действительных чисел с расстоянием $\rho(x, y) = (x - y)^2$ образует метрическое пространство $\mathbb{R}^1$.
