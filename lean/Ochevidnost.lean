@@ -1,3 +1,4 @@
+import Ochevidnost.AxiomAudit
 import Ochevidnost.Morphology
 import Ochevidnost.Tooth
 import Ochevidnost.Fidelity
@@ -17,16 +18,11 @@ import Ochevidnost.KourovkaEndToEnd
 import Ochevidnost.ArnoldRu
 import Ochevidnost.Spike.NativeElabSpike
 
-open Lean Elab Command in
+/-! Every declaration of every module of this package, private and auxiliary ones included, may
+depend on `propext`, `Classical.choice` and `Quot.sound` only. -/
+
+open Lean Elab Command Ochevidnost in
 #eval show CommandElabM Unit from do
-  let env ← getEnv
-  let prefixes := #[`Ochevidnost, `ArnoldRu, `KourovkaRu, `KourovkaEn,
-    `KourovkaInterlingua, `KourovkaElab, `«КолмогоровФомин»]
-  let mut checked : Nat := 0
-  for (name, _) in env.constants.map₁.toList ++ env.constants.map₂.toList do
-    if prefixes.any (·.isPrefixOf name) then
-      checked := checked + 1
-      let axs ← collectAxioms name
-      if axs.contains ``sorryAx then
-        throwError "Ochevidnost axiom audit failed: {name} depends on sorryAx"
-  logInfo m!"Ochevidnost axiom audit: {checked} declarations checked, zero sorryAx."
+  let roots := AxiomAudit.declarations (← getEnv) (`Ochevidnost).isPrefixOf
+  AxiomAudit.check roots
+  logInfo m!"Ochevidnost axiom audit: {roots.size} declarations checked; no axiom besides propext, Classical.choice and Quot.sound."
