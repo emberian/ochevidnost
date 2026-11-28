@@ -1,5 +1,5 @@
 name = "Ochevidnost"
-defaultTargets = ["Ochevidnost"]
+defaultTargets = ["Ochevidnost", "KourovkaQuestions"]
 
 [[require]]
 name = "mathlib"
@@ -11,6 +11,11 @@ name = "chapterText"
 path = "../texts/kolmogorov_fomin_ch1_s1_verbatim.och"
 text = true
 
+[[input_file]]
+name = "kourovkaText"
+path = "../texts/kourovka_sharp_ru.och"
+text = true
+
 [[lean_lib]]
 name = "Ochevidnost"
 globs = ["Ochevidnost", "Ochevidnost.SyntaxTests"]
@@ -20,3 +25,8 @@ globs = ["Ochevidnost", "Ochevidnost.SyntaxTests"]
 name = "VerbatimChapter"
 roots = ["Ochevidnost.KolmogorovFominCh1S1Verbatim"]
 needs = ["chapterText"]
+
+[[lean_lib]]
+name = "KourovkaQuestions"
+roots = ["Ochevidnost.KourovkaElab"]
+needs = ["kourovkaText"]
