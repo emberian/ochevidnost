@@ -134,10 +134,25 @@ impl NounPhrase {
     /// multi-word mathematical concepts like `метрическое пространство` or
     /// `симметрическая разность`.
     pub fn concept_key(&self) -> String {
-        if self.adjectives.is_empty() {
+        let base = if self.adjectives.is_empty() {
             self.head_lemma.clone()
         } else {
             format!("{} {}", self.adjectives.join(" "), self.head_lemma)
+        };
+        if self.gen_complements.is_empty() {
+            base
+        } else {
+            let gens: Vec<String> = self
+                .gen_complements
+                .iter()
+                .filter(|g| g.head_lemma != "_math")
+                .map(|g| g.concept_key())
+                .collect();
+            if gens.is_empty() {
+                base
+            } else {
+                format!("{base} {}", gens.join(" "))
+            }
         }
     }
 }
