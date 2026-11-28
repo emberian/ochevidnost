@@ -1,14 +1,17 @@
 import Ochevidnost.Engine
+import Ochevidnost.Engine2
 
 /-!
 # Frontier probes
 
-A probe asks the evidence engine for the current goal in the current local
-context, once per cumulative depth, and rolls every attempt back. Its mask has
+A probe asks both evidence engines for the current goal in the current local
+context, once per cumulative depth, and rolls every attempt back. A mask has
 one character per depth: the depth's digit if that depth closed the goal, a
-dash if the search was exhausted. Every probe states the mask it expects, and
-a different observation is a build error, so the published tables cannot drift
-from the engine or from Mathlib.
+dash if the search was exhausted. The first mask (four depths) is the frozen
+engine of wave two, kept as the control; the second (five depths) is the
+current engine. Every probe states both masks, and a different observation is
+a build error, so the published tables cannot drift from the engines or from
+Mathlib.
 
 A file that quotes a transcription declares it once with `frontier_source`.
 -/
@@ -41,6 +44,9 @@ structure Engine where
 /-- The engine of wave two, frozen at tag `engine-v1-frozen`. -/
 def frozen : Engine := ⟨"v1", 4, fun d cs => Ochevidnost.Engine.search d cs⟩
 
+/-- The current engine. -/
+def current : Engine := ⟨"v2", 5, fun d cs => Ochevidnost.Engine2.search d cs⟩
+
 /-- Run one engine on `goal` at each depth. A successful proof term is checked
 by the kernel before the attempt is rolled back. -/
 def measure (engine : Engine) (label : String) (goal : MVarId)
@@ -72,21 +78,25 @@ def margin (label : String) (lo hi : Nat) : CoreM String := do
   return String.intercalate "\n" (source.extract (lo - 1) hi).toList
 
 syntax (name := frontierProbe) "frontier_probe " str ("[" "using" term,+ "]")?
-  " expect " str (" lines " num "-" num)? : tactic
+  " expect " str str (" lines " num "-" num)? : tactic
 
 elab_rules : tactic
-  | `(tactic| frontier_probe $label:str $[[using $cites,*]]? expect $mask:str
+  | `(tactic| frontier_probe $label:str $[[using $cites,*]]? expect $mask:str $mask₂:str
       $[lines $lo:num - $hi:num]?) => withMainContext do
     let goal ← getMainGoal
     let citations := cites.map (·.getElems) |>.getD #[]
     let (outcomes, solver) ← measure frozen label.getString goal citations
+    let (outcomes₂, solver₂) ← measure current label.getString goal citations
     let text ← match lo, hi with
       | some lo, some hi => margin label.getString lo.getNat hi.getNat
       | _, _ => pure ""
     -- Report every probe of a declaration in one build, then fail the build.
-    unless outcomes == mask.getString do
-      logError m!"frontier changed at {label.getString}: expected {mask.getString}, observed {outcomes}"
-    logInfo m!"KF-PROBE {label.getString} {outcomes} | {solver}\n{MessageData.ofGoal goal}\nKF-TEXT\n{text}\nKF-END"
+    unless outcomes == mask.getString && outcomes₂ == mask₂.getString do
+      let report := m!"frontier changed at {label.getString}: expected {mask.getString} {mask₂.getString}, observed {outcomes} {outcomes₂}"
+      -- With FRONTIER_DISCOVER=1, a run collects every changed mask as a warning,
+      -- for re-pinning after an engine change. A normal build fails.
+      if (← IO.getEnv "FRONTIER_DISCOVER") == some "1" then logWarning report else logError report
+    logInfo m!"KF-PROBE {label.getString} {outcomes} {outcomes₂} | {solver} | {solver₂}\n{MessageData.ofGoal goal}\nKF-TEXT\n{text}\nKF-END"
 
 /-- A presupposition can fail before a distance even has a type, and a claim
 the text states without proof has no proof to stand beside. Ask the question in

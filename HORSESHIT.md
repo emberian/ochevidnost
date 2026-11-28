@@ -33,3 +33,17 @@ Wave 1's v0.1 prototype had seven major methodological and architectural defects
    - `Refute.lean` produces kernel-checked `ℝ` refutations from exact `ℚ` grid searches (catching $(x-y)^2$, asymmetric candidates, and $p = 1/2$ Minkowski failure), whereas group-theoretic boundary counterexamples in `KourovkaRu.lean` ($C_4 \times C_2$, $C_3 \le \operatorname{GL}_1(\mathbb{F}_7)$, $F_1$, $F_2 \twoheadrightarrow A_5$) were constructed explicitly rather than found automatically by a SmallGroups enumerator.
 6. **Kushner Constructive Analysis Is Currently a Single-Theorem Spike (`NativeElabSpike.lean`):**
    - `NativeElabSpike.lean` proves Kushner Ch. II § 1 Thm 2(2) (rational separation) with `осуществимо` and `#assert_no_choice` (`[propext, Quot.sound]`). Formalizing a full chapter of Kushner's constructive real numbers (*конструктивные вещественные числа* as pairs of regulator + rational Cauchy algorithm, plus Markov's principle as an explicit tracked hypothesis) is wide open.
+
+
+---
+
+## Part III: Wave 3 corrections to the lines above
+
+- Part I.2 said the Rust templates were purged and "verified in Rust tests". They were not; the Rust crate is now deleted.
+- Part I.3 said definitions were checked "semantically by 10 `#tooth`". A tooth then only showed that a stored proof broke; one of the ten left its statement true. Teeth now require a kernel-checked refutation of the mutated statement.
+- Part I.5 and II.3: the lexicon whitelists the words of the pages read and builds some paradigms at export time; spelling is not checked in every command.
+- Part II.1 "pins the SHA-hash": it is Lean's 64-bit `String.hash`.
+- Part II.1 "7 Kourovka questions": it was six problems and a corollary; all nine entries are now read.
+- Part II.4 "cleanly separates Rungs 0–3": rung 0 of the first engine unfolds definitions to any depth by `rfl`, and several rung-3 rules (the square-root chain) were written with pp. 55–56 and the snowflake metric in view. On unseen pp. 59–61 that engine closes 4 of 47 steps. See [`docs/frontier-heldout.md`](docs/frontier-heldout.md) and [`OPEN.md`](OPEN.md).
+- Part II.6 `#assert_no_choice` is now an exact axiom-list comparison.
+- The second engine is not a clean win: it loses 9 seen-page steps and its pp. 59–61 number is not held-out.

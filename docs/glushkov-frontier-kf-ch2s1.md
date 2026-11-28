@@ -1,5 +1,7 @@
 # The Glushkov frontier in Kolmogorov–Fomin, II § 1
 
+*The masks below are those of the first engine (`Engine.lean`, frozen). Its rules were written beside these pages; for pages it had not seen, and for the second engine, see [frontier-heldout.md](frontier-heldout.md). The run log now prints two masks per probe; the comparison script at the end reads the first.*
+
 Read the Russian from top to bottom. After each passage, the margin gives the outcome on its actual Lean obligations. Numbers in the four positions mean that depth closed the goal. A dash means that the search exhausted that depth. For example, `--23` means rungs 0 and 1 refused and both 2 and 3 produced proofs. Expand a refusal to see Lean’s local context and target.
 
 Rung 0 tries logic, congruence and extensionality. Rung 1 opens one document-local definition layer and splits cases. Rung 2 adds structural rules for sums and finite suprema and bounded first-order search. Rung 3 adds ordered real arithmetic, absolute values and square roots.
@@ -935,7 +937,7 @@ These four fields use ρ(x,y) = √|x−y| on the real line. Each ends in bare `
 
 ## Replaying a margin
 
-The recorded run used Lean 4.36.0 and Mathlib v4.36.0 (commit `fc4f59e577feb1a4956671bc04ac18aaaf8cd842`), matching `lean/lean-toolchain` and `lean/lakefile.toml` in this repository. From the `lean/` directory run the named targets. The standalone Rust prototype (`cargo run`) stops at the first axiom, line 15, on `=`. The alignment of Russian clauses with Lean binders and formulas in this chapter is editorial: Lean includes the transcription (`include_str`), checks its fingerprint (`#guard hash`), and emits the source lines with each proof state.
+The recorded run used Lean 4.36.0 and Mathlib v4.36.0 (commit `fc4f59e577feb1a4956671bc04ac18aaaf8cd842`), matching `lean/lean-toolchain` and `lean/lakefile.toml` in this repository. From the `lean/` directory run the named targets. The alignment of Russian clauses with Lean binders and formulas in this chapter is editorial: Lean includes the transcription (`include_str`), checks its fingerprint (`#guard hash`), and emits the source lines with each proof state.
 
 ```sh
 lake build Ochevidnost.Engine Ochevidnost.Refute Ochevidnost.InfoEnv.Analysis Ochevidnost.KolmogorovFominCh2S1Frontier > frontier.log 2>&1
@@ -950,7 +952,7 @@ import re
 article = Path("../docs/glushkov-frontier-kf-ch2s1.md").read_text()
 run = Path("frontier.log").read_text()
 published = set(re.findall(r'<code title="([^"]+)">([-0-3]{4})</code>', article))
-observed = set(re.findall(r"KF-PROBE (\S+) ([-0-3]{4}) \|", run))
+observed = set(re.findall(r"KF-PROBE (\S+) ([-0-3]{4}) [-0-4]{5} \|", run))
 assert published and observed == published, (published - observed, observed - published)
 ```
 
