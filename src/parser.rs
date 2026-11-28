@@ -429,7 +429,7 @@ impl Parser {
         }
 
         // Case B: `Назовем <NP:instr> <NP:acc>.`
-        if self.eat_word("назовем") {
+        if self.eat_word("назовем") || self.eat_word("назовём") {
             let definiendum_instr = self.parse_np(CaseMask::INSTR)?;
             let definiens_acc = self.parse_np(CaseMask::ACC)?;
             self.expect_dot()?;
@@ -1456,6 +1456,21 @@ impl Parser {
         Ok(Justification::ByOchevidno)
     }
 
+    /// Third-person possessives also have pronominal readings. A following
+    /// nominal distinguishes the determiner here.
+    fn take_possessive(&mut self, cases: CaseMask) -> Option<String> {
+        let word = self.peek_norm()?;
+        if self.env.morph.analyze(word).iter().any(|r| r.pos == Pos::Possessive)
+            && self.next_token_continues_prenominal(cases)
+        {
+            let poss = word.to_string();
+            self.pos += 1;
+            Some(poss)
+        } else {
+            None
+        }
+    }
+
     /// Parse a Russian Noun Phrase constrained to `allowed_cases`, unifying
     /// determiner, numeral (including paucal 2/3/4 + `GEN SG` and `5+` + `GEN PL`),
     /// left adjectives, head noun, adnominal Genitive complements, governed
@@ -1481,7 +1496,7 @@ impl Parser {
             });
         }
 
-        let mut det = None;
+        let mut det = self.take_possessive(allowed_cases);
         let mut numeral = None;
         let mut adjectives = Vec::new();
         let mut mod_readings_stack: Vec<(String, Vec<crate::morph::MorphReading>)> = Vec::new();
@@ -1920,7 +1935,7 @@ impl Parser {
                 line,
             });
         }
-        let mut det = None;
+        let mut det = self.take_possessive(allowed_cases);
         let mut adjectives = Vec::new();
         let mut mod_rs = Vec::new();
         while let Some(Token::Word { surface, norm, .. }) = self.peek().cloned() {
@@ -2070,6 +2085,7 @@ impl Parser {
                 | "тем"
                 | "его"
                 | "ее"
+                | "её"
                 | "их"
                 | "множество"
                 | "совокупность"
