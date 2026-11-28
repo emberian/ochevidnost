@@ -1,5 +1,5 @@
 name = "Ochevidnost"
-defaultTargets = ["Ochevidnost", "VerbatimChapter", "MetricFrontier", "KourovkaQuestions"]
+defaultTargets = ["Ochevidnost", "VerbatimChapter", "MetricFrontier", "HeldoutPages", "KourovkaQuestions"]
 
 [leanOptions]
 autoImplicit = false
@@ -20,6 +20,11 @@ path = "../texts/kolmogorov_fomin_ch2_s1_verbatim.och"
 text = true
 
 [[input_file]]
+name = "heldoutText"
+path = "../texts/kolmogorov_fomin_ch2_s1_pp59_61_verbatim.och"
+text = true
+
+[[input_file]]
 name = "kourovkaText"
 path = "../texts/kourovka_sharp_ru.och"
 text = true
@@ -37,6 +42,11 @@ needs = ["chapterText"]
 name = "MetricFrontier"
 roots = ["Ochevidnost.KolmogorovFominCh2S1Frontier"]
 needs = ["metricText"]
+
+[[lean_lib]]
+name = "HeldoutPages"
+roots = ["Ochevidnost.KolmogorovFominCh2S1Heldout"]
+needs = ["metricText", "heldoutText"]
 
 [[lean_lib]]
 name = "KourovkaQuestions"

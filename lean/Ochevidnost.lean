@@ -5,10 +5,12 @@ import Ochevidnost.Syntax
 import Ochevidnost.SyntaxTests
 import Ochevidnost.Elab
 import Ochevidnost.Engine
+import Ochevidnost.Probe
 import Ochevidnost.Refute
 import Ochevidnost.InfoEnv.Analysis
 import Ochevidnost.KolmogorovFominCh1S1Verbatim
 import Ochevidnost.KolmogorovFominCh2S1Frontier
+import Ochevidnost.KolmogorovFominCh2S1Heldout
 import Ochevidnost.KourovkaRu
 import Ochevidnost.KourovkaEn
 import Ochevidnost.KourovkaInterlingua

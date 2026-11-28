@@ -1,4 +1,4 @@
-import Ochevidnost.Engine
+import Ochevidnost.Probe
 import Ochevidnost.InfoEnv.Analysis
 import Ochevidnost.Refute
 
@@ -17,50 +17,11 @@ set_option maxHeartbeats 2000000
 noncomputable section
 namespace Ochevidnost.KFFrontier
 
-/-- Source of the quoted margins in the Lean diagnostics. -/
-private def printedPages : String :=
-  include_str ".."/".."/"texts"/"kolmogorov_fomin_ch2_s1_verbatim.och"
+end Ochevidnost.KFFrontier
 
--- A change to the transcription calls for checking the line-to-statement alignment.
-#guard hash printedPages == 18208114934577841307
+frontier_source "../../texts/kolmogorov_fomin_ch2_s1_verbatim.och" fingerprint 18208114934577841307
 
-/-- Keep the search and the textbook proof independent. Kernel-check successful
-speculative proof terms before rolling back their metavariable assignments.
-A four-character expectation pins changes in what the text requires. -/
-syntax (name := frontierProbe) "frontier_probe " str ("[" "using" term,+ "]")? (" expect " str)? (" lines " num "-" num)? : tactic
-elab_rules : tactic
-  | `(tactic| frontier_probe $label:str $[[using $cites,*]]? $[expect $mask:str]? $[lines $lo:num - $hi:num]?) => withMainContext do
-    let goal ← getMainGoal
-    let citations := cites.map (·.getElems) |>.getD #[]
-    let mut outcomes := ""
-    let mut firstSolver := ""
-    for depth in [:4] do
-      let snapshot ← saveState
-      setGoals [goal]
-      let result ← withCurrHeartbeats <| withoutRecover <| Ochevidnost.Engine.search depth citations
-      if let some (_, solver) := result then
-        if firstSolver.isEmpty then firstSolver := solver
-        let proof ← instantiateMVars (.mvar goal)
-        unless (← getGoals).isEmpty && !proof.hasSorry && !proof.hasMVar do
-          throwError "incomplete proof at {label.getString}, rung {depth}"
-        -- Tactic-created hypotheses can retain assigned metavariables in their
-        -- types even after the proof expression itself has been instantiated.
-        let ctx ← instantiateLCtxMVars (← getLCtx)
-        withLCtx ctx (← getLocalInstances) do
-          checkWithKernel (← mkExpectedTypeHint proof (← instantiateMVars (← goal.getType)))
-      snapshot.restore
-      outcomes := outcomes ++ (if result.isSome then toString depth else "-")
-    if let some expected := mask then
-      unless outcomes == expected.getString do
-        throwError "frontier changed at {label.getString}: expected {expected.getString}, observed {outcomes}\n{MessageData.ofGoal goal}"
-    let mut margin := ""
-    if let some start := lo then
-      let stop := hi.get!.getNat
-      let source := printedPages.splitOn "\n"
-      unless 0 < start.getNat && start.getNat ≤ stop && stop ≤ source.length do
-        throwError "invalid transcription span at {label.getString}"
-      margin := String.intercalate "\n" <| (source.drop (start.getNat - 1)).take (stop - start.getNat + 1)
-    logInfo m!"KF-PROBE {label.getString} {outcomes} | {firstSolver}\n{MessageData.ofGoal goal}\nKF-TEXT\n{margin}\nKF-END"
+namespace Ochevidnost.KFFrontier
 
 universe u
 
@@ -80,7 +41,7 @@ instance : CoeSort KolmogorovMetricSpace.{u} (Type u) := ⟨KolmogorovMetricSpac
 
 end Ochevidnost.KFFrontier
 
-local allow_unused_tactic Ochevidnost.KFFrontier.frontierProbe
+local allow_unused_tactic Ochevidnost.Probe.frontierProbe
 namespace Ochevidnost.KFFrontier
 
 section Definition
@@ -128,15 +89,6 @@ end Definition
 end Ochevidnost.KFFrontier
 
 namespace Ochevidnost.KFFrontier
-
-/-- A presupposition can fail before a distance even has a type. Ask its
-question in an empty proof state without adding an axiom to the environment. -/
-elab "#frontier_question " question:tactic " for " prop:term : command =>
-  Command.liftTermElabM do
-    let type ← Term.elabTermEnsuringType prop (mkSort .zero)
-    Term.synthesizeSyntheticMVarsNoPostponing
-    let g ← mkFreshExprSyntheticOpaqueMVar (← instantiateMVars type)
-    discard <| Tactic.run g.mvarId! (evalTactic question)
 
 #frontier_question frontier_probe "p56.ex5.index" expect "----" lines 56-58 for
   ∀ n : ℕ, (Finset.univ : Finset (Fin n)).Nonempty
