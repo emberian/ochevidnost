@@ -3,7 +3,7 @@
 //! lexicon updates on definitions, and explicit participial-attachment ambiguity checks.
 
 use crate::ast::*;
-use crate::lexer::{tokenize, MathExpr, MathFormula, MathNode, RelOp, Token};
+use crate::lexer::{parse_math_span_with_subset, tokenize, MathExpr, MathFormula, MathNode, RelOp, Token};
 use crate::lexicon::{DynamicEnv, NotionKind};
 use crate::morph::{preposition_cases, Agr, CaseMask, GenderMask, NumMask, Pos};
 
@@ -127,6 +127,13 @@ impl Parser {
         }
     }
 
+    fn require_known_word(&self, word: &str, line: usize) -> Result<(), String> {
+        if self.env.morph.analyze(word).is_empty() {
+            return Err(format!("line {line}: unknown Russian word `{word}`"));
+        }
+        Ok(())
+    }
+
     fn parse_optional_label(&mut self) -> Option<String> {
         if matches!(self.peek(), Some(Token::Dot(_))) {
             return None;
@@ -221,7 +228,10 @@ impl Parser {
                 && !matches!(self.peek(), Some(Token::QuoteClose(_)))
             {
                 match &self.tokens[self.pos] {
-                    Token::Word { surface, .. } => desc.push(surface.clone()),
+                    Token::Word { surface, line, .. } => {
+                        self.require_known_word(surface, *line)?;
+                        desc.push(surface.clone());
+                    }
                     Token::Math { raw, .. } => desc.push(format!("${raw}$")),
                     _ => {}
                 }
@@ -254,8 +264,12 @@ impl Parser {
             self.pos += 3;
             let mut desc = Vec::new();
             while self.pos < self.tokens.len() && self.peek_norm() != Some("символом") {
-                if let Token::Word { surface, .. } = &self.tokens[self.pos] {
-                    desc.push(surface.clone());
+                match &self.tokens[self.pos] {
+                    Token::Word { surface, line, .. } => {
+                        self.require_known_word(surface, *line)?;
+                        desc.push(surface.clone());
+                    }
+                    _ => return Err(format!("line {line}: expected the referent before символом")),
                 }
                 self.pos += 1;
             }
@@ -403,12 +417,31 @@ impl Parser {
             self.expect_word("называем")?;
             let target_var = self.parse_single_math_ident()?;
             let definiendum_instr = self.parse_np(CaseMask::INSTR)?;
-            let sym_formula = if self.eat_word("и") && self.eat_word("пишем") {
-                Some(self.parse_math_formula_token()?)
+            let sym_formula = if self.eat_word("и") {
+                self.expect_word("пишем")?;
+                let Some(Token::Math { raw, .. }) = self.peek() else {
+                    return Err(format!("line {line}: expected relation after пишем"));
+                };
+                let MathNode::Formula(formula) = parse_math_span_with_subset(raw, RelOp::DeclaredSubset)? else {
+                    return Err(format!("line {line}: expected binary notation after пишем"));
+                };
+                self.pos += 1;
+                Some(formula)
             } else {
                 None
             };
             self.expect_dot()?;
+            if matches!(sym_formula, Some(MathFormula::Rel(RelOp::DeclaredSubset, _, _))) {
+                // Math spans were tokenized before the Russian definition was parsed.
+                // Reinterpret just the ambiguous glyph, and only after its declaration.
+                for token in &mut self.tokens[self.pos..] {
+                    if let Token::Math { raw, parsed, .. } = token {
+                        if raw.contains('⊂') || raw.contains("\\subset") {
+                            *parsed = parse_math_span_with_subset(raw, RelOp::DeclaredSubset)?;
+                        }
+                    }
+                }
+            }
             self.env.register_notion(
                 &definiendum_instr.adjectives,
                 &definiendum_instr.head_lemma,
@@ -429,7 +462,7 @@ impl Parser {
         }
 
         // Case B: `Назовем <NP:instr> <NP:acc>.`
-        if self.eat_word("назовем") {
+        if self.eat_word("назовем") || self.eat_word("назовём") {
             let definiendum_instr = self.parse_np(CaseMask::INSTR)?;
             let definiens_acc = self.parse_np(CaseMask::ACC)?;
             self.expect_dot()?;
@@ -1456,6 +1489,21 @@ impl Parser {
         Ok(Justification::ByOchevidno)
     }
 
+    /// Third-person possessives also have pronominal readings. A following
+    /// nominal distinguishes the determiner here.
+    fn take_possessive(&mut self, cases: CaseMask) -> Option<String> {
+        let word = self.peek_norm()?;
+        if self.env.morph.analyze(word).iter().any(|r| r.pos == Pos::Possessive)
+            && self.next_token_continues_prenominal(cases)
+        {
+            let poss = word.to_string();
+            self.pos += 1;
+            Some(poss)
+        } else {
+            None
+        }
+    }
+
     /// Parse a Russian Noun Phrase constrained to `allowed_cases`, unifying
     /// determiner, numeral (including paucal 2/3/4 + `GEN SG` and `5+` + `GEN PL`),
     /// left adjectives, head noun, adnominal Genitive complements, governed
@@ -1481,7 +1529,7 @@ impl Parser {
             });
         }
 
-        let mut det = None;
+        let mut det = self.take_possessive(allowed_cases);
         let mut numeral = None;
         let mut adjectives = Vec::new();
         let mut mod_readings_stack: Vec<(String, Vec<crate::morph::MorphReading>)> = Vec::new();
@@ -1920,7 +1968,7 @@ impl Parser {
                 line,
             });
         }
-        let mut det = None;
+        let mut det = self.take_possessive(allowed_cases);
         let mut adjectives = Vec::new();
         let mut mod_rs = Vec::new();
         while let Some(Token::Word { surface, norm, .. }) = self.peek().cloned() {
@@ -2070,6 +2118,7 @@ impl Parser {
                 | "тем"
                 | "его"
                 | "ее"
+                | "её"
                 | "их"
                 | "множество"
                 | "совокупность"
@@ -2110,8 +2159,9 @@ impl Parser {
 
     fn parse_optional_paren_word(&mut self) -> Result<Option<String>, String> {
         if matches!(self.peek(), Some(Token::LParen(_))) {
-            if let Some(Token::Word { norm, .. }) = self.tokens.get(self.pos + 1).cloned() {
+            if let Some(Token::Word { norm, line, .. }) = self.tokens.get(self.pos + 1).cloned() {
                 if matches!(self.tokens.get(self.pos + 2), Some(Token::RParen(_))) {
+                    self.require_known_word(&norm, line)?;
                     self.pos += 3;
                     return Ok(Some(norm));
                 }
@@ -2229,6 +2279,44 @@ impl Parser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subset_notation_has_document_and_declaration_order_scope() {
+        let claim = r"Теорема. $A ⊂ B, A \subset B, A \subsetneq B, A ⊊ B, A \subseteq B$.";
+        let def = r"Если $x \in A \implies x \in B$, то мы называем $A$ подмножеством множества $B$ и пишем $A \subset B$.";
+        let operators = |source: &str| {
+            let mut parser = Parser::new(source).unwrap();
+            parser.parse_document().unwrap().items.into_iter().filter_map(|item| {
+                let TopItem::Proposition { goal: GoalKind::Statement(Statement::MathList(fs)), .. } = item
+                    else { return None };
+                Some(fs.into_iter().map(|f| match f {
+                    MathFormula::Rel(op, _, _) => op,
+                    other => panic!("unexpected formula {other:?}"),
+                }).collect::<Vec<_>>())
+            }).collect::<Vec<_>>()
+        };
+        use RelOp::{DeclaredSubset, ProperSubset, Subset};
+        let default = vec![ProperSubset, ProperSubset, ProperSubset, ProperSubset, Subset];
+        let local = vec![DeclaredSubset, DeclaredSubset, ProperSubset, ProperSubset, Subset];
+        assert_eq!(operators(&format!("{claim}\n{def}\n{claim}")), [default.clone(), local]);
+        assert_eq!(operators(claim), [default]);
+    }
+
+    #[test]
+    fn documents_reject_unknown_words_in_mathematical_clauses_and_aliases() {
+        for (source, unknown) in [
+            ("Теорема. Любое квазибурство содержит $A$.", "квазибурство"),
+            ("Теорема. Пусть $A$ — квазибурные множества. $A = A$.", "квазибурные"),
+            ("Множество, не содержащее ни одного квазибурства, называется пустым.", "квазибурства"),
+            ("Мы будем обозначать квазибурство символом $B$.", "квазибурство"),
+            ("Утверждение «квазибурство» записывается так: $A = B$.", "квазибурство"),
+            ("Множества (квазибурство) мы будем обозначать буквами $A$.", "квазибурство"),
+        ] {
+            let mut parser = Parser::new(source).unwrap();
+            let err = parser.parse_document().unwrap_err();
+            assert!(err.contains(unknown), "{source}: {err}");
+        }
+    }
 
     #[test]
     fn parses_verbatim_kolmogorov_fomin_page54_and_learns_dynamic_lexicon() {

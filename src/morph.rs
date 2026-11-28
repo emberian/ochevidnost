@@ -169,6 +169,8 @@ pub enum Pos {
     ShortAdj,
     Participle,
     Determiner,
+    /// Third-person possessives do not inflect with their head.
+    Possessive,
     Pronoun,
     Numeral,
     Verb,
@@ -199,13 +201,6 @@ impl Agr {
         nums: NumMask::EMPTY,
         genders: GenderMask::EMPTY,
     };
-    pub const ALL: Self = Self {
-        cells: Self::ALL_CELLS,
-        cases: CaseMask::ALL,
-        nums: NumMask::BOTH,
-        genders: GenderMask::ALL,
-    };
-
     #[inline]
     pub const fn cell_bit(case_idx: u8, num_idx: u8, gender_idx: u8) -> u64 {
         1u64 << (case_idx * 6 + num_idx * 3 + gender_idx)
@@ -361,23 +356,12 @@ pub struct MorphReading {
     pub agr: Agr,
 }
 
-/// Canonicalize a Russian word for dictionary lookup: lowercase, strip acute
-/// stress marks (`U+0301`), and fold `ё` → `е`.
+/// Lowercase and remove stress marks, retaining the letter ё.
 pub fn normalize_ru(word: &str) -> String {
-    let mut out = String::with_capacity(word.len());
-    for ch in word.chars() {
-        if ch == '\u{0301}' || ch == '\u{0300}' {
-            continue;
-        }
-        for lc in ch.to_lowercase() {
-            if lc == 'ё' {
-                out.push('е');
-            } else {
-                out.push(lc);
-            }
-        }
-    }
-    out
+    word.chars()
+        .filter(|&c| c != '\u{0301}' && c != '\u{0300}')
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 fn is_velar(c: char) -> bool {
@@ -883,7 +867,7 @@ pub fn synthesize_adj_paradigm(lemma_raw: &str) -> Vec<(String, Agr)> {
         let is_soft = !is_velar(last);
         (s, is_soft)
     } else {
-        return vec![(lemma, Agr::ALL)];
+        return Vec::new();
     };
 
     let last = stem.chars().last().unwrap_or('н');
@@ -1052,194 +1036,10 @@ impl MorphAnalyzer {
         }
     }
 
-    /// Analyze a Russian surface token, handling hyphenated compounds (`n-мерным`,
-    /// `Коши-Буняковского`, `теоретико-множественные`) and falling back to rule-based
-    /// suffix feature inference for out-of-vocabulary stems.
+    /// Only registered forms have readings. A plausible suffix alone gives no
+    /// evidence that a word has been defined or even spelled correctly.
     pub fn analyze(&self, token: &str) -> Vec<MorphReading> {
-        let key = normalize_ru(token);
-        if let Some(hits) = self.forms.get(&key) {
-            return hits.clone();
-        }
-        if let Some((prefix, tail)) = key.rsplit_once('-') {
-            if !tail.is_empty() {
-                if let Some(tail_hits) = self.forms.get(tail) {
-                    return tail_hits
-                        .iter()
-                        .map(|r| MorphReading {
-                            lemma: format!("{prefix}-{}", r.lemma),
-                            pos: r.pos,
-                            agr: r.agr,
-                        })
-                        .collect();
-                }
-            }
-        }
-        self.fallback_analyze(&key)
-    }
-
-    fn classify_adj_or_ptcp(stem: &str) -> Pos {
-        if stem.ends_with("ющ")
-            || stem.ends_with("ущ")
-            || stem.ends_with("ащ")
-            || stem.ends_with("ящ")
-            || stem.ends_with("вш")
-            || stem.ends_with("ш")
-            || stem.ends_with("нн")
-            || stem.ends_with("ем")
-            || stem.ends_with("им")
-        {
-            Pos::Participle
-        } else {
-            Pos::Adj
-        }
-    }
-
-    /// Rule-based suffix analyzer emitting exact cell-masks for unseen Russian words.
-    fn fallback_analyze(&self, w: &str) -> Vec<MorphReading> {
-        let mut out = Vec::new();
-
-        // 1. Check productive gerund suffixes BEFORE `-ая` adjective fallback!
-        if (w.ends_with("уя") || w.ends_with("юя") || w.ends_with("ивая") || w.ends_with("ывая"))
-            && w.chars().count() >= 5
-        {
-            out.push(MorphReading {
-                lemma: w.to_string(),
-                pos: Pos::Gerund,
-                agr: Agr::EMPTY,
-            });
-            return out;
-        }
-        if (w.ends_with("ав") || w.ends_with("яв") || w.ends_with("ив") || w.ends_with("ыв") || w.ends_with("ев"))
-            && w.chars().count() >= 5
-            && !w.ends_with("оев")
-            && !w.ends_with("аев")
-        {
-            // Exclude possessive `-ев` adjectives unless clearly verbal `-ив`/`-ав`:
-            if w.ends_with("ив") || w.ends_with("ав") || w.ends_with("яв") || w.ends_with("ыв") {
-                out.push(MorphReading {
-                    lemma: w.to_string(),
-                    pos: Pos::Gerund,
-                    agr: Agr::EMPTY,
-                });
-                return out;
-            }
-        }
-
-        // 2. Reflexive long-form participle fallback (`...щийся`, `...щаяся`, etc.):
-        if let Some(non_refl) = w.strip_suffix("ся") {
-            let sub = self.fallback_analyze(non_refl);
-            if sub.iter().any(|r| matches!(r.pos, Pos::Adj | Pos::Participle)) {
-                return sub
-                    .into_iter()
-                    .filter(|r| matches!(r.pos, Pos::Adj | Pos::Participle))
-                    .map(|r| MorphReading {
-                        lemma: format!("{}ся", r.lemma),
-                        pos: Pos::Participle,
-                        agr: r.agr,
-                    })
-                    .collect();
-            }
-        }
-
-        // 3. Decisive adjective / participle endings:
-        for (suf, agr, rest) in [
-            (
-                "ого",
-                Agr::new(CaseMask::GEN.union(CaseMask::ACC), NumMask::SG, GenderMask::MASC_NEUT),
-                "ый",
-            ),
-            (
-                "его",
-                Agr::new(CaseMask::GEN.union(CaseMask::ACC), NumMask::SG, GenderMask::MASC_NEUT),
-                "ий",
-            ),
-            ("ому", Agr::new(CaseMask::DAT, NumMask::SG, GenderMask::MASC_NEUT), "ый"),
-            ("ему", Agr::new(CaseMask::DAT, NumMask::SG, GenderMask::MASC_NEUT), "ий"),
-            ("ыми", Agr::new(CaseMask::INSTR, NumMask::PL, GenderMask::ALL), "ый"),
-            ("ими", Agr::new(CaseMask::INSTR, NumMask::PL, GenderMask::ALL), "ий"),
-            (
-                "ых",
-                Agr::new(CaseMask::GEN.union(CaseMask::PREP).union(CaseMask::ACC), NumMask::PL, GenderMask::ALL),
-                "ый",
-            ),
-            (
-                "их",
-                Agr::new(CaseMask::GEN.union(CaseMask::PREP).union(CaseMask::ACC), NumMask::PL, GenderMask::ALL),
-                "ий",
-            ),
-            ("ую", Agr::new(CaseMask::ACC, NumMask::SG, GenderMask::FEM), "ый"),
-            ("юю", Agr::new(CaseMask::ACC, NumMask::SG, GenderMask::FEM), "ий"),
-            ("ая", Agr::new(CaseMask::NOM, NumMask::SG, GenderMask::FEM), "ый"),
-            ("яя", Agr::new(CaseMask::NOM, NumMask::SG, GenderMask::FEM), "ий"),
-            ("ое", Agr::new(CaseMask::NOM_ACC, NumMask::SG, GenderMask::NEUT), "ый"),
-            ("ее", Agr::new(CaseMask::NOM_ACC, NumMask::SG, GenderMask::NEUT), "ий"),
-            ("ые", Agr::new(CaseMask::NOM_ACC, NumMask::PL, GenderMask::ALL), "ый"),
-            ("ие", Agr::new(CaseMask::NOM_ACC, NumMask::PL, GenderMask::ALL), "ий"),
-            (
-                "ым",
-                Agr::new(CaseMask::INSTR, NumMask::SG, GenderMask::MASC_NEUT)
-                    .union(Agr::new(CaseMask::DAT, NumMask::PL, GenderMask::ALL)),
-                "ый",
-            ),
-            (
-                "им",
-                Agr::new(CaseMask::INSTR, NumMask::SG, GenderMask::MASC_NEUT)
-                    .union(Agr::new(CaseMask::DAT, NumMask::PL, GenderMask::ALL)),
-                "ий",
-            ),
-            ("ый", Agr::new(CaseMask::NOM_ACC, NumMask::SG, GenderMask::MASC), "ый"),
-            ("ий", Agr::new(CaseMask::NOM_ACC, NumMask::SG, GenderMask::MASC), "ий"),
-            ("ой", Agr::new(CaseMask::OBLIQUE, NumMask::SG, GenderMask::FEM), "ый"),
-            ("ей", Agr::new(CaseMask::OBLIQUE, NumMask::SG, GenderMask::FEM), "ий"),
-        ] {
-            if let Some(stem) = w.strip_suffix(suf) {
-                if stem.chars().count() >= 3 && !(suf == "ие" && stem.ends_with('н')) {
-                    let pos = Self::classify_adj_or_ptcp(stem);
-                    out.push(MorphReading {
-                        lemma: format!("{stem}{rest}"),
-                        pos,
-                        agr,
-                    });
-                    return out;
-                }
-            }
-        }
-
-        // 4. `-ство` nouns are always neuter:
-        for (suf, agr) in [
-            ("ство", Agr::new(CaseMask::NOM_ACC, NumMask::SG, GenderMask::NEUT)),
-            (
-                "ства",
-                Agr::new(CaseMask::GEN, NumMask::SG, GenderMask::NEUT)
-                    .union(Agr::new(CaseMask::NOM_ACC, NumMask::PL, GenderMask::NEUT)),
-            ),
-            ("ству", Agr::new(CaseMask::DAT, NumMask::SG, GenderMask::NEUT)),
-            ("ством", Agr::new(CaseMask::INSTR, NumMask::SG, GenderMask::NEUT)),
-            ("стве", Agr::new(CaseMask::PREP, NumMask::SG, GenderMask::NEUT)),
-            ("ств", Agr::new(CaseMask::GEN, NumMask::PL, GenderMask::NEUT)),
-            ("ствам", Agr::new(CaseMask::DAT, NumMask::PL, GenderMask::NEUT)),
-            ("ствами", Agr::new(CaseMask::INSTR, NumMask::PL, GenderMask::NEUT)),
-            ("ствах", Agr::new(CaseMask::PREP, NumMask::PL, GenderMask::NEUT)),
-        ] {
-            if let Some(stem) = w.strip_suffix(suf) {
-                if stem.chars().count() >= 2 {
-                    out.push(MorphReading {
-                        lemma: format!("{stem}ство"),
-                        pos: Pos::Noun,
-                        agr,
-                    });
-                    return out;
-                }
-            }
-        }
-
-        // Default unknown noun fallback:
-        out.push(MorphReading {
-            lemma: w.to_string(),
-            pos: Pos::Noun,
-            agr: Agr::ALL,
-        });
-        out
+        self.forms.get(&normalize_ru(token)).cloned().unwrap_or_default()
     }
 
     fn seed_core_vocabulary(&mut self) {
@@ -1250,7 +1050,7 @@ impl MorphAnalyzer {
             "под", "подо", "при", "о", "об", "обо", "кроме", "вместо", "около", "внутри", "вне",
             "после", "среди", "относительно", "благодаря", "согласно", "вопреки",
         ] {
-            let cm = preposition_cases(p).unwrap_or(CaseMask::ALL);
+            let cm = preposition_cases(p).expect("seed preposition must govern a known case");
             self.add_reading(
                 p,
                 MorphReading {
@@ -1304,7 +1104,7 @@ impl MorphAnalyzer {
             );
         }
 
-        // Closed-class personal pronouns (`Pos::Pronoun`) & indeclinable possessives (`Pos::Determiner`)
+        // Closed-class personal pronouns (`Pos::Pronoun`) & indeclinable possessives (`Pos::Possessive`)
         self.seed_pronouns();
 
         // Core mathematical nouns (Kolmogorov-Fomin Ch. I & II, Arnold, Kourovka)
@@ -1561,7 +1361,9 @@ impl MorphAnalyzer {
             "натуральный",
             "целый",
             "рациональный",
+            "чётный",
             "четный",
+            "нечётный",
             "нечетный",
             "непрерывный",
             "равномерный",
@@ -1652,6 +1454,8 @@ impl MorphAnalyzer {
             "дальнейший",
             "множественный",
             "мерный",
+            "n-мерный",
+            "теоретико-множественный",
         ] {
             self.register_adj(adj, Pos::Adj);
         }
@@ -1693,6 +1497,7 @@ impl MorphAnalyzer {
             "сходящийся",
             "сжимающий",
             "вложенный",
+            "порождённый",
             "порожденный",
             "связанный",
             "исключенный",
@@ -1772,6 +1577,7 @@ impl MorphAnalyzer {
             ("рассмотреть", &["рассмотрим", "рассматривать"]),
             ("взять", &["возьмем"]),
             ("выбрать", &["выберем"]),
+            ("нести", &["нёс", "несла", "несло", "несли"]),
             ("служить", &["служит", "служат"]),
             ("исключаться", &["исключается", "исключаются"]),
             ("предполагаться", &["предполагается"]),
@@ -1849,7 +1655,9 @@ impl MorphAnalyzer {
                 Agr::new(CaseMask::INSTR, NumMask::SG, GenderMask::MASC_NEUT)
                     .union(Agr::new(CaseMask::DAT, NumMask::PL, GenderMask::ALL)),
             ),
+            ("нём", "он", Agr::new(CaseMask::PREP, NumMask::SG, GenderMask::MASC_NEUT)),
             ("нем", "он", Agr::new(CaseMask::PREP, NumMask::SG, GenderMask::MASC_NEUT)),
+            ("её", "она", Agr::new(CaseMask::GEN.union(CaseMask::ACC), NumMask::SG, GenderMask::FEM)),
             ("ее", "она", Agr::new(CaseMask::GEN.union(CaseMask::ACC), NumMask::SG, GenderMask::FEM)),
             ("нее", "она", Agr::new(CaseMask::GEN.union(CaseMask::ACC), NumMask::SG, GenderMask::FEM)),
             ("ей", "она", Agr::new(CaseMask::DAT.union(CaseMask::INSTR), NumMask::SG, GenderMask::FEM)),
@@ -1881,13 +1689,13 @@ impl MorphAnalyzer {
         }
 
         // Indeclinable possessive determiners (`его функции`, `ее аксиомам`, `их обобщения`):
-        for poss in ["его", "ее", "их"] {
+        for poss in ["его", "её", "ее", "их"] {
             self.add_reading(
                 poss,
                 MorphReading {
                     lemma: poss.to_string(),
-                    pos: Pos::Determiner,
-                    agr: Agr::ALL,
+                    pos: Pos::Possessive,
+                    agr: Agr::EMPTY,
                 },
             );
         }
@@ -2019,7 +1827,7 @@ impl MorphAnalyzer {
 
         // `весь`, `этот`, `тот`, `сам`, `свой`
         for (lemma, m, n, f, acc_f, gen_mn, dat_mn, instr_mn, prep_mn, obl_f, pl, gen_pl, dat_pl, instr_pl) in [
-            ("весь", "весь", "все", "вся", "всю", "всего", "всему", "всем", "всем", "всей", "все", "всех", "всем", "всеми"),
+            ("весь", "весь", "всё", "вся", "всю", "всего", "всему", "всем", "всем", "всей", "все", "всех", "всем", "всеми"),
             ("этот", "этот", "это", "эта", "эту", "этого", "этому", "этим", "этом", "этой", "эти", "этих", "этим", "этими"),
             ("тот", "тот", "то", "та", "ту", "того", "тому", "тем", "том", "той", "те", "тех", "тем", "теми"),
             ("сам", "сам", "само", "сама", "саму", "самого", "самому", "самим", "самом", "самой", "сами", "самих", "самим", "самими"),
@@ -2056,6 +1864,22 @@ impl MorphAnalyzer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unknown_tokens_have_no_readings_and_yo_is_distinct() {
+        let mut morph = MorphAnalyzer::new();
+        for word in ["абракадабр", "бормотальное", "лжестем-мерный"] {
+            assert!(morph.analyze(word).is_empty());
+        }
+        assert!(synthesize_adj_paradigm("абракадабр").is_empty());
+        morph.register_noun("абракадабр", GenderMask::MASC, false);
+        assert_eq!(morph.analyze("абракадабром")[0].lemma, "абракадабр");
+        assert_eq!(morph.analyze("ВСЁ")[0].agr.nums, NumMask::SG);
+        assert_eq!(morph.analyze("все")[0].agr.nums, NumMask::PL);
+        for word in ["нёс", "чётный", "порождённый"] {
+            assert!(!morph.analyze(word).is_empty());
+        }
+    }
 
     #[test]
     fn kf_page54_agreement_disambiguates_participle_attachment() {

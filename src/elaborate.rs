@@ -7,9 +7,12 @@
 //! predicates directly from Russian participial/appositive syntax, emitting
 //! ontological guards (`FM4`), and running Glushkov's counterexample refuter.
 
+use std::collections::HashMap;
+
 use crate::ast::*;
 use crate::lexer::{BinOp, MathExpr, MathFormula, MathNode, RelOp};
 use crate::lexicon::DynamicEnv;
+use crate::morph::{synthesize_adj_paradigm, Agr, CaseMask, NumMask};
 use crate::refute::{refute_metric_candidate, refute_set_formula, Refutation};
 
 #[derive(Clone, Debug)]
@@ -22,6 +25,8 @@ pub struct Elaborator<'a> {
     env: &'a DynamicEnv,
     set_universe_mode: bool,
     has_metric_bundle: bool,
+    relations: HashMap<String, String>,
+    subset_notation: Option<String>,
     prop_counter: usize,
     refutations: Vec<(usize, Refutation)>,
 }
@@ -32,6 +37,8 @@ impl<'a> Elaborator<'a> {
             env,
             set_universe_mode: false,
             has_metric_bundle: false,
+            relations: HashMap::new(),
+            subset_notation: None,
             prop_counter: 0,
             refutations: Vec::new(),
         }
@@ -52,6 +59,7 @@ impl<'a> Elaborator<'a> {
         doc: &Document,
         module_doc: &str,
     ) -> Result<ElaborationOutput, String> {
+        *self = Self::new(self.env);
         let mut out = String::new();
         out.push_str("import Mathlib\n");
         out.push_str("import Ochevidnost.Tactic\n\n");
@@ -229,9 +237,10 @@ impl<'a> Elaborator<'a> {
                 subject_nom,
                 restrictions,
                 adj_instr_lemma,
+                when_cond,
                 ..
             } => {
-                self.elaborate_adj_property_def(subject_nom, restrictions, adj_instr_lemma, out)?;
+                self.elaborate_adj_property_def(subject_nom, restrictions, adj_instr_lemma, when_cond.as_ref(), out)?;
             }
             TopItem::Proposition {
                 kind,
@@ -467,21 +476,38 @@ impl<'a> Elaborator<'a> {
     ) -> Result<(), String> {
         let key = definiendum_instr.concept_key();
 
-        if let Some(Statement::Math(cond_f)) = condition {
-            if key.contains("подмножество") {
-                let a = target_var.unwrap_or("A");
-                let cond_lean = self.render_formula_lean(cond_f, None);
-                out.push_str(&format!(
-                    "/-- Определение подмножества (`{a} ⊆ B`), выведенное из условия `{cond_lean}`. -/\n"
-                ));
-                out.push_str(&format!(
-                    "def «ЯвляетсяПодмножеством» {{α : Type u}} (A B : Set α) : Prop := ∀ x : α, {cond_lean}\n\n"
-                ));
-                out.push_str(
-                    "theorem «ЯвляетсяПодмножеством_iff_subset» {α : Type u} (A B : Set α) :\n    «ЯвляетсяПодмножеством» A B ↔ A ⊆ B := Iff.rfl\n\n",
-                );
-                return Ok(());
+        if let (Some(Statement::Math(condition)), Some(target)) = (condition, target_var) {
+            let [complement] = definiendum_instr.gen_complements.as_slice() else {
+                return Err(format!("line {line}: expected one set parameter in this relational definition"));
+            };
+            let Some(MathNode::Expr(MathExpr::Ident(other))) = &complement.sym else {
+                return Err(format!("line {line}: the genitive complement must name a set"));
+            };
+            if complement.head_lemma != "множество" || target == other {
+                return Err(format!("line {line}: expected two distinct set parameters"));
             }
+            let mut quantified = Vec::new();
+            condition.collect_vars(&mut quantified);
+            quantified.retain(|v| v != target && v != other);
+            let body = self.render_formula_lean(condition, None);
+            let body = if quantified.is_empty() {
+                body
+            } else {
+                format!("∀ {} : α, {body}", quantified.join(" "))
+            };
+            let name = Self::q(&format!("Является{}", capitalize(&definiendum_instr.head_surface)));
+            out.push_str(&format!(
+                "def {name} {{α : Type*}} ({target} {other} : Set α) : Prop := {body}\n\n"
+            ));
+            self.relations.insert(relation_key(definiendum_instr), name.clone());
+            if let Some(notation) = sym_formula {
+                match notation {
+                    MathFormula::Rel(RelOp::DeclaredSubset, MathExpr::Ident(a), MathExpr::Ident(b))
+                        if a == target && b == other => self.subset_notation = Some(name),
+                    _ => return Err(format!("line {line}: unsupported notation or inconsistent parameter order")),
+                }
+            }
+            return Ok(());
         }
 
         if let Some(def_np) = definiens {
@@ -575,50 +601,101 @@ impl<'a> Elaborator<'a> {
             }
         }
 
-        let sym_note = sym_formula
-            .map(Self::render_formula_comment)
-            .unwrap_or_default();
-        out.push_str(&format!(
-            "-- Зарегистрировано понятие `{key}` {sym_note}\n\n"
-        ));
-        Ok(())
+        Err(format!("line {line}: unsupported definiens for {key}"))
     }
 
     fn elaborate_adj_property_def(
-        &mut self,
-        subject_nom: &NounPhrase,
+        &self,
+        subject: &NounPhrase,
         restrictions: &[ModifierPred],
-        adj_instr_lemma: &str,
+        adj: &str,
+        when: Option<&Statement>,
         out: &mut String,
     ) -> Result<(), String> {
-        if adj_instr_lemma == "собственный" && subject_nom.head_lemma == "подмножество" {
-            out.push_str(
-                "/-- Определение собственного подмножества (Колмогоров–Фомин, Гл. I, § 1, с. 17): подмножество `A ⊆ X`, отличное от `X` и от `∅`.\n    Внимание: в отличие от стандартного `A ⊂ X` (`ssubset`) в Mathlib, Колмогоров и Фомин исключают также `∅`! -/\n",
-            );
-            out.push_str(
-                "def «СобственноеПодмножество» {α : Type u} (A X : Set α) : Prop :=\n  A ⊆ X ∧ A ≠ X ∧ A ≠ (∅ : Set α)\n\n",
-            );
-            out.push_str(
-                "theorem «СобственноеПодмножество_iff_ssubset_and_nonempty» {α : Type u} (A X : Set α) :\n    «СобственноеПодмножество» A X ↔ (A ⊂ X ∧ A ≠ ∅) := by\n  rw [«СобственноеПодмножество», Set.ssubset_iff_subset_ne, and_assoc]\n\n",
-            );
-        } else if restrictions
-            .iter()
-            .any(|r| matches!(r, ModifierPred::NotContainingAny(_)))
-            && adj_instr_lemma == "пустой"
+        let line = subject.line;
+        let head = match &subject.sym {
+            Some(MathNode::Expr(MathExpr::Ident(v))) => v.as_str(),
+            None => "A",
+            _ => return Err(format!("line {line}: expected a set variable as subject")),
+        };
+        let mut binders = vec![head.to_owned()];
+        let mut predicates = Vec::new();
+        let mut antecedent = None;
+        if let Some(relation) = self.relations.get(&relation_key(subject)) {
+            let [parameter] = subject.gen_complements.as_slice() else {
+                return Err(format!("line {line}: expected the parameter of {relation}"));
+            };
+            if parameter.head_lemma != "множество" {
+                return Err(format!("line {line}: expected a set parameter for {relation}"));
+            }
+            let name = match &parameter.sym {
+                Some(MathNode::Expr(MathExpr::Ident(v))) => v.as_str(),
+                None if head != "X" => "X",
+                None => "Y",
+                _ => return Err(format!("line {line}: expected a set variable as parameter")),
+            };
+            if name != head {
+                binders.push(name.to_owned());
+            }
+            antecedent = Some(name);
+            predicates.push(format!("{relation} {head} {name}"));
+        } else if subject.head_lemma != "множество" || !subject.adjectives.is_empty()
+            || !subject.gen_complements.is_empty()
         {
-            out.push_str(
-                "/-- Определение пустого множества (`не содержащего ни одного элемента`, Колмогоров–Фомин, Гл. I, § 1, с. 17). -/\n",
-            );
-            out.push_str("def «Пустое» {α : Type u} (A : Set α) : Prop := ∀ x : α, x ∉ A\n\n");
-            out.push_str(
-                "theorem «Пустое_iff_eq_empty» {α : Type u} (A : Set α) : «Пустое» A ↔ A = ∅ := by\n  constructor\n  · intro h; ext x; simp [h x]\n  · rintro rfl x hx; cases hx\n\n",
-            );
-        } else {
-            out.push_str(&format!(
-                "-- Зарегистрировано свойство `{adj_instr_lemma}` для `{}`\n\n",
-                subject_nom.concept_key()
-            ));
+            return Err(format!("line {line}: undefined subject {}", subject.concept_key()));
         }
+        let negative_participles = restrictions.iter()
+            .filter(|r| matches!(r, ModifierPred::NotContainingAny(_))).count();
+        if subject.participles.len() != negative_participles || !subject.pp_complements.is_empty() {
+            return Err(format!("line {line}: unsupported modifier on {}", subject.head_surface));
+        }
+        for restriction in restrictions {
+            match restriction {
+                ModifierPred::DistinctFrom(sets) if !sets.is_empty() => {
+                    for set in sets {
+                        let value = match set {
+                            MathExpr::Ident(v) if v == "_self" => antecedent
+                                .ok_or_else(|| format!("line {line}: него has no set antecedent"))?
+                                .to_string(),
+                            MathExpr::Ident(v) => {
+                                if !binders.contains(v) {
+                                    binders.push(v.clone());
+                                }
+                                v.clone()
+                            }
+                            MathExpr::EmptySet => "∅".to_string(),
+                            _ => return Err(format!("line {line}: unsupported distinctness operand")),
+                        };
+                        predicates.push(format!("{head} ≠ {value}"));
+                    }
+                }
+                ModifierPred::NotContainingAny(noun) if noun == "элемент" => {
+                    predicates.push(format!("(∀ x : α, x ∉ {head})"));
+                }
+                _ => return Err(format!("line {line}: unsupported restriction {restriction:?}")),
+            }
+        }
+        if let Some(statement) = when {
+            let Statement::Math(formula) = statement else {
+                return Err(format!("line {line}: unsupported condition {statement:?}"));
+            };
+            predicates.push(format!("({})", self.render_formula_lean(formula, None)));
+        }
+        if predicates.is_empty() || (restrictions.is_empty() && when.is_none()) {
+            return Err(format!("line {line}: missing defining property of {adj}"));
+        }
+        let nom_sg = Agr::new(CaseMask::NOM, NumMask::SG, subject.agr.genders);
+        let (form, _) = synthesize_adj_paradigm(adj).into_iter()
+            .find(|(_, agr)| Agr::unify_modifier_with_head(*agr, nom_sg).is_some())
+            .ok_or_else(|| format!("line {line}: no nominative adjective for {adj}"))?;
+        let mut name = capitalize(&form);
+        if antecedent.is_some() {
+            name.push_str(&capitalize(&subject.head_lemma));
+        }
+        out.push_str(&format!(
+            "def {} {{α : Type*}} ({} : Set α) : Prop := {}\n\n",
+            Self::q(&name), binders.join(" "), predicates.join(" ∧ ")
+        ));
         Ok(())
     }
 
@@ -930,14 +1007,28 @@ impl<'a> Elaborator<'a> {
                 ..
             } if verb_lemma == "содержать"
                 && subject.head_lemma == "множество"
-                && matches!(obj.sym, Some(MathNode::Expr(MathExpr::EmptySet)))
-                && prep_args.iter().any(|p| p.prep == "в качестве") =>
+                && subject.determiner.as_deref() == Some("любой") =>
             {
-                out.push_str(
-                    "/-- Утверждение (Колмогоров–Фомин, Гл. I, § 1, с. 17): любое множество содержит `∅` в качестве подмножества. -/\n",
-                );
+                let [role] = prep_args.as_slice() else {
+                    return Err(format!("line {line}: expected the role of the contained set"));
+                };
+                let Some(MathNode::Expr(value)) = &obj.sym else {
+                    return Err(format!("line {line}: expected a set expression as object"));
+                };
+                let Some(relation) = self.relations.get(&relation_key(&role.np))
+                    .filter(|_| role.prep == "в качестве") else {
+                    return Err(format!("line {line}: undefined set relation {}", role.np.concept_key()));
+                };
+                let container = match &subject.sym {
+                    None => "A",
+                    Some(MathNode::Expr(MathExpr::Ident(v))) => v.as_str(),
+                    _ => return Err(format!("line {line}: expected a set variable as subject")),
+                };
+                let mut vars = vec![container.to_owned()];
+                value.collect_vars(&mut vars);
                 out.push_str(&format!(
-                    "theorem {q_decl} {{α : Type u}} (A : Set α) : (∅ : Set α) ⊆ A := by\n  ochevidno\n\n"
+                    "theorem {q_decl} {{α : Type*}} ({} : Set α) : {relation} {} {container} := by\n  unfold {relation}\n  ochevidno\n\n",
+                    vars.join(" "), Self::render_set_expr_lean(value)
                 ));
             }
 
@@ -1293,7 +1384,7 @@ impl<'a> Elaborator<'a> {
                     matches!(op, RelOp::Mem | RelOp::NotMem | RelOp::Ni | RelOp::NotNi);
                 let is_set_eq_or_sub = !is_elem_mem
                     && (self.set_universe_mode
-                        || matches!(op, RelOp::Subset | RelOp::ProperSubset | RelOp::Supset)
+                        || matches!(op, RelOp::Subset | RelOp::ProperSubset | RelOp::DeclaredSubset | RelOp::Supset)
                         || matches!(
                             a,
                             MathExpr::EmptySet
@@ -1357,6 +1448,10 @@ impl<'a> Elaborator<'a> {
                     RelOp::Ni => format!("{lb} ∈ {la}"),
                     RelOp::NotNi => format!("{lb} ∉ {la}"),
                     RelOp::Subset => format!("{la} ⊆ {lb}"),
+                    RelOp::DeclaredSubset => match &self.subset_notation {
+                        Some(name) => format!("({name} {la} {lb})"),
+                        None => format!("{la} ⊂ {lb}"),
+                    },
                     RelOp::ProperSubset => format!("{la} ⊂ {lb}"),
                     RelOp::Supset => format!("{lb} ⊆ {la}"),
                 }
@@ -1404,6 +1499,18 @@ impl<'a> Elaborator<'a> {
     }
 }
 
+fn relation_key(np: &NounPhrase) -> String {
+    np.adjectives.iter().chain([&np.head_lemma]).cloned().collect::<Vec<_>>().join(" ")
+}
+
+fn capitalize(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+        None => String::new(),
+    }
+}
+
 enum SetDefKind {
     BinaryOp,
     IndexedFamily,
@@ -1413,6 +1520,29 @@ enum SetDefKind {
 mod tests {
     use super::*;
     use crate::parser::Parser;
+
+    #[test]
+    fn document_notation_and_modifiers_follow_the_definition() {
+        let src = r#"
+Множества мы будем обозначать прописными буквами $P, Q$.
+Если $y \in P \implies y \in Q$, то мы называем $P$ подмножеством множества $Q$ и пишем $P \subset Q$.
+Теорема. $P ⊂ P$.
+Подмножества некоторого множества, отличные от него самого, называются собственными.
+"#;
+        let mut p = Parser::new(src).unwrap();
+        let doc = p.parse_document().unwrap();
+        let output = Elaborator::new(&p.env).elaborate_document(&doc, "").unwrap().lean_source;
+        assert!(output.contains("(P Q : Set α) : Prop := ∀ y : α, (y ∈ P) → (y ∈ Q)"));
+        assert!(output.contains(" : («ЯвляетсяПодмножеством» P P) :="));
+        assert!(output.contains(" := «ЯвляетсяПодмножеством» A X ∧ A ≠ X\n"));
+        use crate::lexer::parse_math_span;
+        for raw in ["P ⊂ Q", r"P \subset Q", r"P \subsetneq Q", "P ⊊ Q"] {
+            assert!(matches!(parse_math_span(raw).unwrap(),
+                MathNode::Formula(MathFormula::Rel(RelOp::ProperSubset, _, _))));
+        }
+        assert!(matches!(parse_math_span("P ⊆ Q").unwrap(),
+            MathNode::Formula(MathFormula::Rel(RelOp::Subset, _, _))));
+    }
 
     #[test]
     fn elaborates_page54_and_rejects_false_metric_with_counterexample() {

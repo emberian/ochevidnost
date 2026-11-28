@@ -88,6 +88,8 @@ pub enum RelOp {
     NotNi,
     Subset,
     ProperSubset,
+    /// The relation attached to ⊂ by an earlier definition in this document.
+    DeclaredSubset,
     Supset,
 }
 
@@ -516,7 +518,7 @@ enum MTok {
     IfWord,
 }
 
-fn lex_math(s: &str) -> Result<Vec<MTok>, String> {
+fn lex_math(s: &str, subset_glyph: RelOp) -> Result<Vec<MTok>, String> {
     let mut out = Vec::new();
     let cs: Vec<char> = s.chars().collect();
     let mut i = 0;
@@ -626,7 +628,8 @@ fn lex_math(s: &str) -> Result<Vec<MTok>, String> {
                 "notin" => out.push(MTok::Rel(RelOp::NotMem)),
                 "ni" => out.push(MTok::Rel(RelOp::Ni)),
                 "notni" => out.push(MTok::Rel(RelOp::NotNi)),
-                "subset" | "subseteq" => out.push(MTok::Rel(RelOp::Subset)),
+                "subset" => out.push(MTok::Rel(subset_glyph)),
+                "subseteq" => out.push(MTok::Rel(RelOp::Subset)),
                 "subsetneq" | "varsubsetneq" => out.push(MTok::Rel(RelOp::ProperSubset)),
                 "supset" | "supseteq" => out.push(MTok::Rel(RelOp::Supset)),
                 "le" | "leq" | "leqslant" => out.push(MTok::Rel(RelOp::Le)),
@@ -725,7 +728,8 @@ fn lex_math(s: &str) -> Result<Vec<MTok>, String> {
             '∉' => out.push(MTok::Rel(RelOp::NotMem)),
             '∋' => out.push(MTok::Rel(RelOp::Ni)),
             '∌' => out.push(MTok::Rel(RelOp::NotNi)),
-            '⊆' | '⊂' => out.push(MTok::Rel(RelOp::Subset)),
+            '⊂' => out.push(MTok::Rel(subset_glyph)),
+            '⊆' => out.push(MTok::Rel(RelOp::Subset)),
             '⊊' => out.push(MTok::Rel(RelOp::ProperSubset)),
             '⊇' | '⊃' => out.push(MTok::Rel(RelOp::Supset)),
             '…' => out.push(MTok::Ellipsis),
@@ -1343,7 +1347,11 @@ impl MParser {
 }
 
 pub fn parse_math_span(raw: &str) -> Result<MathNode, String> {
-    let toks = lex_math(raw)?;
+    parse_math_span_with_subset(raw, RelOp::ProperSubset)
+}
+
+pub(crate) fn parse_math_span_with_subset(raw: &str, subset_glyph: RelOp) -> Result<MathNode, String> {
+    let toks = lex_math(raw, subset_glyph)?;
     let mut p = MParser { toks, pos: 0 };
     p.parse_span()
 }
