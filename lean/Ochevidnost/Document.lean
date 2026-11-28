@@ -6,10 +6,9 @@ against the updated environment lets a definition introduce notation for the nex
 
 open Lean Elab Command
 
-elab "включить_текст " source:str : command => do
-  let parent := (System.FilePath.mk (← read).fileName).parent.getD "."
-  let path := parent / source.getString
-  let ctx := Parser.mkInputContext (← IO.FS.readFile path) path.toString
+private def readCommands (path : System.FilePath) (text : String) : CommandElabM Unit := do
+  let ctx := Parser.mkInputContext text path.toString
+  let mut diagnostics := (← get).messages
   let mut cursor : Parser.ModuleParserState := {}
   repeat
     let scope ← getScope
@@ -22,10 +21,30 @@ elab "включить_текст " source:str : command => do
     if cmd.isOfKind ``Parser.Command.eoi then break
     if Parser.isTerminalCommand cmd then
       throwError "unexpected module directive inside {path}"
-    withReader (fun r => { r with fileName := path.toString, fileMap := ctx.fileMap,
-                                  cmdPos := cursor.pos, snap? := none }) do
-      elabCommandTopLevel cmd
+    let included := fun (r : Command.Context) => { r with
+      fileName := path.toString
+      fileMap := ctx.fileMap
+      cmdPos := cursor.pos
+      snap? := none }
+    let msgs ← withReader included do
+      Elab.Tactic.GuardMsgs.runAndCollectMessages cmd
+    -- The top-level elaborator resets diagnostics for each command. Flush pending
+    -- proof tasks here so a later sentence cannot erase an earlier error.
+    diagnostics := diagnostics ++ msgs
+    modify fun st => { st with messages := diagnostics }
+    if msgs.hasErrors then break
     cursor := next
+
+elab "включить_текст " source:str : command => do
+  let parent := (System.FilePath.mk (← read).fileName).parent.getD "."
+  let path := parent / source.getString
+  readCommands path (← IO.FS.readFile path)
+
+/-- error: invalid intermediate reasoning
+⊢ True -/
+#guard_msgs in
+run_cmd do
+  readCommands "intermediate.och" "example : True := by fail \"invalid intermediate reasoning\"\n#check True"
 
 /-- Editorial source material between formal commands, including captions and examples. -/
 elab "Изложение " passage:str : command => do

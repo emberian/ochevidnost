@@ -197,6 +197,14 @@ end
 elab "формула " span:str : term <= expectedType? => do
   elabTerm (← formula span.getString) expectedType?
 
+/-- The chapter's declared inclusion, usable in an ordinary Lean proposition. -/
+elab:50 l:term:51 " ⊂ₖ " r:term:51 : term <= expected => do
+  elabTerm (← `($(← registered "⊂") $l $r)) expected
+
+/-- The set introduced under the document's empty-set symbol. -/
+elab "∅ₖ" : term <= expected => do
+  elabTerm (← registered "∅") expected
+
 end Ochevidnost.Russian
 
 open Ochevidnost.Russian in
