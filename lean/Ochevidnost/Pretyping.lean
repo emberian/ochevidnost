@@ -115,13 +115,13 @@ private def parseConvention (s : String) : Except String (List LetterRule) := do
     fields := rest
   return rules.reverse
 
-elab "Соглашение " s:str : command => do
+elab (name := convention) "Соглашение " s:str : command => do
   match parseConvention s.getString with
   | .error msg => throwErrorAt s "{msg}"
   | .ok rules =>
     for r in rules do letterRules.add r .local
 
-elab "переменные_текста " ids:ident+ " над " carrier:term : command => do
+elab (name := textVariables) "переменные_текста " ids:ident+ " над " carrier:term : command => do
   for id in ids do
     let ty ← variableType id.getId.toString carrier
     elabCommand (← `(variable ($id : $ty)))

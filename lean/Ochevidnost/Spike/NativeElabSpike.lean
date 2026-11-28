@@ -107,13 +107,13 @@ example (α : Type u) (x : α) : x = x := by
 macro "осуществимо" x:ident ":" ty:term "," spec:term : term =>
   `({ $x : $ty // $spec })
 
-elab "#assert_no_choice" id:ident : command => do
+/-- The axioms of the named constant are exactly the listed ones, no more and no fewer. -/
+elab "#assert_axioms " id:ident " = " "[" expected:ident,* "]" : command => do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let axioms ← collectAxioms name
-  if axioms.contains ``Classical.choice then
-    throwErrorAt id "{name} depends on Classical.choice"
-  if axioms.contains ``sorryAx then
-    throwErrorAt id "{name} contains an incomplete proof"
+  let expected ← expected.getElems.mapM fun ax => liftCoreM <| realizeGlobalConstNoOverloadWithInfo ax
+  let actual := (← collectAxioms name).qsort Name.lt
+  unless actual == expected.qsort Name.lt do
+    throwErrorAt id "{name} depends on the axioms {actual.toList}, not on {expected.toList}"
 
 -- The library's Rat.lt_of_le_of_ne has a transitive choice dependency in 4.36.
 -- Use Kushner's cross products. Reduced fractions with equal products have
@@ -157,7 +157,7 @@ private theorem ltOfCrossLt (r s : ℚ) (h : r.num * s.den < s.num * r.den) : r 
     ⟨false, ltOfCrossLt r s (Int.lt_iff_le_and_ne.mpr
       ⟨Int.not_lt.mp h, fun he => different (eqOfCrossEq r s he)⟩)⟩
 
-#assert_no_choice «сравнить»
+#assert_axioms «сравнить» = [propext, Quot.sound]
 
 -- Recover the printed disjunction by reading the certified tag.
 Теорема «разделениеРациональных» (r s : ℚ) : r ≠ s → s < r ∨ r < s
@@ -168,11 +168,16 @@ private theorem ltOfCrossLt (r s : ℚ) (h : r.num * s.den < s.num * r.den) : r 
   | false => exact Or.inr evidence
   | true => exact Or.inl evidence
 
-#assert_no_choice «разделениеРациональных»
+#assert_axioms «разделениеРациональных» = [propext, Quot.sound]
 
-/-- error: Classical.propDecidable depends on Classical.choice -/
+/-- error: Classical.propDecidable depends on the axioms [propext, Classical.choice, Quot.sound], not on [propext, Quot.sound] -/
 #guard_msgs in
-#assert_no_choice Classical.propDecidable
+#assert_axioms Classical.propDecidable = [propext, Quot.sound]
+
+-- A proper subset of the claimed list is rejected as well.
+/-- error: Nat.add_comm depends on the axioms [], not on [propext, Quot.sound] -/
+#guard_msgs in
+#assert_axioms Nat.add_comm = [propext, Quot.sound]
 
 example : («сравнить» ⟨1, 2, by decide, by decide⟩ ⟨1, 3, by decide, by decide⟩
     (by decide)).val = true := rfl

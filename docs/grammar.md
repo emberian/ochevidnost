@@ -1,5 +1,7 @@
 # Controlled Mathematical Russian (`Язык очевидности`): Grammar and Elaboration Rules
 
+> **Historical document: the retired Rust prototype.** This file specifies the grammar of the wave-one front end, a Rust crate (`src/`: lexer, morphology, parser, a Lean text emitter and a floating-point refuter). That crate has been removed from the repository. Its emitter contained canned output blocks and silent fallbacks, and the Lean text it produced was never compiled. Nothing here describes the current system: Russian text is now read inside Lean (`lean/Ochevidnost/Syntax.lean`, `Claims.lean`, `Elab.lean`, `Formula.lean`, `Document.lean`), with different commands and a different morphology table. Constructions specified below, such as `Проза. … Конец прозы.` and the Ch. II definition frames, have no Lean-side counterpart. The crate is last present at commit `1fc8d71` (`git show 1fc8d71:src/elaborate.rs`).
+
 This document specifies the lexical, morphological, syntactic, and Lean 4 elaboration rules of **Язык очевидности** (`.och`), the controlled fragment of Russian mathematical prose implemented in `ochevidnost`.
 
 ---

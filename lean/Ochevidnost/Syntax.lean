@@ -566,11 +566,11 @@ private def elaborateDefinition (id : Ident) (source : String) (introduced : Opt
   for sym in spec.symbols do bindSymbol sym n
   if let some v := spec.ambient then bindAmbient v
 
-elab "Определение " id:ident s:str : command => elaborateDefinition id s.getString
+elab (name := definitionCommand) "Определение " id:ident s:str : command => elaborateDefinition id s.getString
 
 /-- An explicit definition may introduce a lexeme inflected like an attested noun
 or adjective. Subsequent analysis uses its forms in this document scope. -/
-elab "Определение " id:ident " со_словом " lexeme:str " по_образцу " model:str s:str : command => do
+elab (name := definitionWithWordCommand) "Определение " id:ident " со_словом " lexeme:str " по_образцу " model:str s:str : command => do
   let before ← getEnv
   try
     let rs := analyze before model.getString

@@ -8,7 +8,13 @@ namespace Ochevidnost.SyntaxTests
 universe u
 variable {α : Type u} (U V : Set α)
 
-example : (формула "U ⊂ V") ↔ U ⊂ V := Iff.rfl
+/-- error: no definition has introduced ⊂ in this document -/
+#guard_msgs in
+example : Prop := формула "U ⊂ V"
+
+/-- error: no definition has introduced ⊂ in this document -/
+#guard_msgs in
+example : Prop := формула "U ⊃ V"
 
 section
 Соглашение "Множества мы будем обозначать прописными буквами $A, B, …$, а их элементы — малыми $a, b, …$."
@@ -59,7 +65,14 @@ run_cmd discard <| Ochevidnost.Morphology.requireWord "новослово"
 
 end
 
-example : (формула "U ⊂ V") ↔ U ⊂ V := Iff.rfl
+-- The inclusion introduced in the section above is out of scope again.
+/-- error: no definition has introduced ⊂ in this document -/
+#guard_msgs in
+example : Prop := формула "U ⊂ V"
+
+/-- error: no definition has introduced ⊂ in this document -/
+#guard_msgs in
+example : Prop := формула "U ⊃ V"
 
 /-- error: no definition has introduced ∅ in this document -/
 #guard_msgs in

@@ -179,9 +179,10 @@ def formulaSyntax : FormulaExpr → m Term
     | "⊆" => `($l ⊆ $r)
     | "⊊" => `($l ⊂ $r)
     | "⊂" | "⊃" =>
-      if let some n := symbolName? (← getEnv) "⊂" then
-        if op == "⊂" then `($(mkCIdent n) $l $r) else `($(mkCIdent n) $r $l)
-      else if op == "⊂" then `($l ⊂ $r) else `($r ⊂ $l)
+      -- The book's inclusion has no meaning before the document defines it. In particular it is
+      -- never Lean's strict `⊂`.
+      let inclusion ← registered "⊂"
+      if op == "⊂" then `($inclusion $l $r) else `($inclusion $r $l)
     | _ =>
       let st := notationExt.getState (← getEnv) (asyncMode := .local)
       if op == "∖" && st.symbols.contains "∁" && st.ambient.any (fun n => lhs == .var n) then
@@ -194,7 +195,7 @@ def formula (s : String) : m Term := do
   | .ok ast => formulaSyntax ast
 end
 
-elab "формула " span:str : term <= expectedType? => do
+elab (name := formulaTerm) "формула " span:str : term <= expectedType? => do
   elabTerm (← formula span.getString) expectedType?
 
 /-- The chapter's declared inclusion, usable in an ordinary Lean proposition. -/
