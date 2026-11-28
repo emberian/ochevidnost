@@ -1,5 +1,5 @@
 name = "Ochevidnost"
-defaultTargets = ["Ochevidnost", "KourovkaQuestions"]
+defaultTargets = ["Ochevidnost", "VerbatimChapter", "MetricFrontier", "KourovkaQuestions"]
 
 [[require]]
 name = "mathlib"
@@ -12,6 +12,11 @@ path = "../texts/kolmogorov_fomin_ch1_s1_verbatim.och"
 text = true
 
 [[input_file]]
+name = "metricText"
+path = "../texts/kolmogorov_fomin_ch2_s1_verbatim.och"
+text = true
+
+[[input_file]]
 name = "kourovkaText"
 path = "../texts/kourovka_sharp_ru.och"
 text = true
@@ -20,13 +25,17 @@ text = true
 name = "Ochevidnost"
 globs = ["Ochevidnost", "Ochevidnost.SyntaxTests"]
 
-# Only the chapter reads the external transcription during elaboration.
 [[lean_lib]]
 name = "VerbatimChapter"
 roots = ["Ochevidnost.KolmogorovFominCh1S1Verbatim"]
 needs = ["chapterText"]
 
 [[lean_lib]]
+name = "MetricFrontier"
+roots = ["Ochevidnost.KolmogorovFominCh2S1Frontier"]
+needs = ["metricText"]
+
+[[lean_lib]]
 name = "KourovkaQuestions"
-roots = ["Ochevidnost.KourovkaElab"]
+roots = ["Ochevidnost.KourovkaElab", "Ochevidnost.KourovkaEndToEnd"]
 needs = ["kourovkaText"]

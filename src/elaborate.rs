@@ -62,11 +62,11 @@ impl<'a> Elaborator<'a> {
         *self = Self::new(self.env);
         let mut out = String::new();
         out.push_str("import Mathlib\n");
-        out.push_str("import Ochevidnost.Tactic\n\n");
+        out.push_str("import Ochevidnost.Engine\n\n");
         out.push_str("set_option autoImplicit false\n\n");
         out.push_str(&format!("/-! {module_doc} -/\n"));
         out.push_str("noncomputable section\n");
-        out.push_str("open Classical Set Finset BigOperators\n\n");
+        out.push_str("open Classical Set Finset BigOperators Ochevidnost.Engine\n\n");
 
         for item in &doc.items {
             self.elaborate_top_item(item, &mut out)?;
@@ -820,182 +820,40 @@ impl<'a> Elaborator<'a> {
                     return Err(format!("line {line}: {}", refut.explanation_ru));
                 }
 
-                if matches!(rhs, MathExpr::Sqrt(_)) {
-                    let MathExpr::Sqrt(radicand) = rhs else {
-                        unreachable!();
+                let rhs_lean = self.render_expr_lean(rhs);
+                let is_tuple_carrier = carrier_np.concept_key().contains("упорядоченный группа")
+                    || matches!(
+                        &target_np.sym,
+                        Some(MathNode::Expr(MathExpr::RealSpace { dim, .. }))
+                            if !matches!(dim.as_ref(), MathExpr::Number(1))
+                    );
+                let needs_nonempty_index = matches!(rhs, MathExpr::MaxRange { .. });
+                out.push_str(&format!(
+                    "/-- Метрическая структура `{decl_name}` (`{}` -> `{}`): все четыре обязательства передаются в `ochevidno` без шаблонов доказательств. -/\n",
+                    carrier_np.concept_key(),
+                    target_np.concept_key()
+                ));
+                if is_tuple_carrier {
+                    let guard = if needs_nonempty_index {
+                        " [NeZero n]"
+                    } else {
+                        ""
                     };
-                    let rad_lean = self.render_expr_lean(radicand);
-                    let rhs_lean = self.render_expr_lean(rhs);
-                    let q_rad = Self::q(&format!("{decl_name}_radicand_nonneg"));
-                    let q_lag = Self::q(&format!("{decl_name}_lagrange_identity"));
-                    let q_cb = Self::q(&format!("{decl_name}_cauchy_bunyakovsky"));
-                    let q_mink = Self::q(&format!("{decl_name}_minkowski"));
-                    let q_euc = Self::q(&format!("{decl_name}_eq_mathlib_euclideanSpace"));
-
                     out.push_str(&format!(
-                        "/-- Онтологическая проверка для `{decl_name}` (`FM4`: неотрицательность подкоренного выражения `0 ≤ ∑ (y_k - x_k)^2`). -/\n"
-                    ));
-                    out.push_str(&format!(
-                        "lemma {q_rad} (n : ℕ) ({xv} {yv} : Fin n → ℝ) : 0 ≤ {rad_lean} := by\n  ochevidno\n\n"
-                    ));
-
-                    out.push_str(
-                        "/-- Тождество Лагранжа (Колмогоров–Фомин, Гл. II, § 1, с. 55, сноска 1):\n    `(∑ a_k b_k)^2 = (∑ a_k^2)(∑ b_k^2) - (1/2) ∑_i ∑_j (a_i b_j - b_i a_j)^2`. -/\n",
-                    );
-                    out.push_str(&format!(
-                        "theorem {q_lag} (n : ℕ) (a b : Fin n → ℝ) :\n"
-                    ));
-                    out.push_str("    (∑ k : Fin n, a k * b k) ^ 2 =\n");
-                    out.push_str("      (∑ k : Fin n, (a k) ^ 2) * (∑ k : Fin n, (b k) ^ 2) -\n");
-                    out.push_str("      (1 / 2 : ℝ) * ∑ i : Fin n, ∑ j : Fin n, (a i * b j - b i * a j) ^ 2 := by\n");
-                    out.push_str("  have sep (c d : Fin n → ℝ) :\n");
-                    out.push_str("      (∑ i : Fin n, ∑ j : Fin n, c i * d j) = (∑ i : Fin n, c i) * (∑ j : Fin n, d j) := by\n");
-                    out.push_str("    simp only [Finset.mul_sum, Finset.sum_mul]\n");
-                    out.push_str("    exact Finset.sum_comm\n");
-                    out.push_str("  have point (i j : Fin n) : (a i * b j - b i * a j) ^ 2 =\n");
-                    out.push_str("      (a i) ^ 2 * (b j) ^ 2 + (b i) ^ 2 * (a j) ^ 2 -\n");
-                    out.push_str("      ((a i * b i) * (a j * b j) + (a i * b i) * (a j * b j)) := by ring\n");
-                    out.push_str("  simp_rw [point]\n");
-                    out.push_str("  simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib]\n");
-                    out.push_str("  rw [sep (fun i => (a i) ^ 2) (fun j => (b j) ^ 2),\n");
-                    out.push_str("      sep (fun i => (b i) ^ 2) (fun j => (a j) ^ 2),\n");
-                    out.push_str("      sep (fun i => a i * b i) (fun j => a j * b j)]\n");
-                    out.push_str("  ring\n\n");
-
-                    out.push_str(
-                        "/-- Неравенство Коши–Буняковского (с. 55, формула (4)), доказанное непосредственно из тождества Лагранжа (сноска 1). -/\n",
-                    );
-                    out.push_str(&format!(
-                        "theorem {q_cb} (n : ℕ) (a b : Fin n → ℝ) :\n"
-                    ));
-                    out.push_str(
-                        "    (∑ k : Fin n, a k * b k) ^ 2 ≤ (∑ k : Fin n, (a k) ^ 2) * (∑ k : Fin n, (b k) ^ 2) := by\n",
-                    );
-                    out.push_str(&format!("  rw [{q_lag}]\n"));
-                    out.push_str("  have h_nonneg : 0 ≤ ∑ i : Fin n, ∑ j : Fin n, (a i * b j - b i * a j) ^ 2 :=\n");
-                    out.push_str("    Finset.sum_nonneg (fun _ _ => Finset.sum_nonneg (fun _ _ => sq_nonneg _))\n");
-                    out.push_str("  linarith\n\n");
-
-                    out.push_str(
-                        "/-- Неравенство Минковского (аксиома треугольника в `ℝ^n`, с. 55–56, формулы (2)–(3)), полученное подстановкой `a_k = y_k - x_k`, `b_k = z_k - y_k`. -/\n",
-                    );
-                    out.push_str(&format!(
-                        "theorem {q_mink} (n : ℕ) (x y z : Fin n → ℝ) :\n    Real.sqrt (∑ k : Fin n, (z k - x k) ^ 2) ≤\n      Real.sqrt (∑ k : Fin n, (y k - x k) ^ 2) + Real.sqrt (∑ k : Fin n, (z k - y k) ^ 2) := by\n"
-                    ));
-                    out.push_str("  let a : Fin n → ℝ := fun k => y k - x k\n");
-                    out.push_str("  let b : Fin n → ℝ := fun k => z k - y k\n");
-                    out.push_str("  have h_decomp : ∀ k : Fin n, z k - x k = a k + b k := by intro k; dsimp [a, b]; ring\n");
-                    out.push_str("  have h_sum_eq : (∑ k : Fin n, (z k - x k) ^ 2) = ∑ k : Fin n, (a k + b k) ^ 2 := by\n    refine Finset.sum_congr rfl (fun k _ => ?_); rw [h_decomp k]\n");
-                    out.push_str("  rw [h_sum_eq]\n");
-                    out.push_str(&format!("  have h_cb := {q_cb} n a b\n"));
-                    out.push_str("  exact ochevidno_euclidean_triangle n a b h_cb\n\n");
-
-                    out.push_str(&format!(
-                        "/-- Пример 3 (`{}` -> `{}`): n-мерное арифметическое евклидово пространство `ℝ^n`. -/\n",
-                        carrier_np.concept_key(),
-                        target_np.concept_key()
-                    ));
-                    out.push_str(&format!(
-                        "def {q_decl} (n : ℕ) : KolmogorovMetricSpace.{{0}} where\n"
+                        "def {q_decl} (n : ℕ){guard} : KolmogorovMetricSpace.{{0}} where\n"
                     ));
                     out.push_str("  X := Fin n → ℝ\n");
-                    out.push_str(&format!("  ρ {xv} {yv} := {rhs_lean}\n"));
-                    out.push_str("  dist_nonneg := by intro x y; exact Real.sqrt_nonneg _\n");
-                    out.push_str(
-                        "  eq_of_dist_eq_zero_iff := by intro x y; exact ochevidno_euclidean_eq_zero n x y\n",
-                    );
-                    out.push_str("  «аксиома_симметрии» := by\n    intro x y\n    congr 1\n    refine Finset.sum_congr rfl (fun k _ => ?_)\n    ring\n");
-                    out.push_str(&format!(
-                        "  «аксиома_треугольника» := {q_mink} n\n\n"
-                    ));
-
-                    out.push_str(&format!(
-                        "/-- Согласованность расстояния `{decl_name}` с метрикой `EuclideanSpace ℝ (Fin n)` (`PiLp 2`) в Mathlib. -/\n"
-                    ));
-                    out.push_str(&format!(
-                        "theorem {q_euc} (n : ℕ) (x y : Fin n → ℝ) :\n    ({q_decl} n).ρ x y = @dist (EuclideanSpace ℝ (Fin n)) _ (WithLp.toLp 2 x) (WithLp.toLp 2 y) := by\n"
-                    ));
-                    out.push_str("  rw [PiLp.dist_eq_of_L2]\n");
-                    out.push_str(&format!("  dsimp [{q_decl}]\n"));
-                    out.push_str("  congr 1\n");
-                    out.push_str("  refine Finset.sum_congr rfl (fun k _ => ?_)\n");
-                    out.push_str("  simp only [Real.dist_eq, sq_abs]\n");
-                    out.push_str("  ring\n\n");
-                } else if matches!(rhs, MathExpr::Sum { .. }) {
-                    let rhs_lean = self.render_expr_lean(rhs);
-                    let q_l1 = Self::q(&format!("{decl_name}_eq_mathlib_piLp_one"));
-                    out.push_str(
-                        "/-- Пример 4 (`ℝ_1^n`, Колмогоров–Фомин, Гл. II, § 1, с. 56): манхэттенская метрика `ρ₁(x, y) = ∑ |x_k - y_k|`. -/\n",
-                    );
-                    out.push_str(&format!(
-                        "def {q_decl} (n : ℕ) : KolmogorovMetricSpace.{{0}} where\n"
-                    ));
-                    out.push_str("  X := Fin n → ℝ\n");
-                    out.push_str(&format!("  ρ {xv} {yv} := {rhs_lean}\n"));
-                    out.push_str(
-                        "  dist_nonneg := by intro x y; exact Finset.sum_nonneg (fun k _ => abs_nonneg _)\n",
-                    );
-                    out.push_str(
-                        "  eq_of_dist_eq_zero_iff := by intro x y; exact ochevidno_l1_eq_zero n x y\n",
-                    );
-                    out.push_str("  «аксиома_симметрии» := by\n    intro x y\n    refine Finset.sum_congr rfl (fun k _ => ?_)\n    exact abs_sub_comm (x k) (y k)\n");
-                    out.push_str("  «аксиома_треугольника» := by\n    intro x y z\n    calc (∑ k : Fin n, |x k - z k|)\n        ≤ ∑ k : Fin n, (|x k - y k| + |y k - z k|) := Finset.sum_le_sum (fun k _ => abs_sub_le (x k) (y k) (z k))\n      _ = (∑ k : Fin n, |x k - y k|) + (∑ k : Fin n, |y k - z k|) := Finset.sum_add_distrib\n\n");
-
-                    out.push_str(&format!(
-                        "/-- Согласованность расстояния `{decl_name}` с метрикой `PiLp 1 (fun _ : Fin n => ℝ)` в Mathlib. -/\n"
-                    ));
-                    out.push_str(&format!(
-                        "theorem {q_l1} (n : ℕ) (x y : Fin n → ℝ) :\n    ({q_decl} n).ρ x y = @dist (PiLp 1 (fun _ : Fin n => ℝ)) _ (WithLp.toLp 1 x) (WithLp.toLp 1 y) := by\n"
-                    ));
-                    out.push_str("  rw [PiLp.dist_eq_of_L1]\n");
-                    out.push_str(&format!("  dsimp [{q_decl}]\n"));
-                    out.push_str("  refine Finset.sum_congr rfl (fun k _ => ?_)\n");
-                    out.push_str("  simp only [Real.dist_eq]\n\n");
-                } else if matches!(rhs, MathExpr::MaxRange { .. }) {
-                    let rhs_lean = self.render_expr_lean(rhs);
-                    let q_linf = Self::q(&format!("{decl_name}_eq_mathlib_pi_dist"));
-                    out.push_str(
-                        "/-- Пример 5 (`ℝ_∞^n`, Колмогоров–Фомин, Гл. II, § 1, с. 56): чебышевская метрика `ρ_∞(x, y) = max_{1 ≤ k ≤ n} |x_k - y_k|`.\n    Онтологическое условие (`FM4`): максимум по `1 ≤ k ≤ n` требует непустоты индексного множества `[NeZero n]` (`n ≥ 1`). -/\n",
-                    );
-                    out.push_str(&format!(
-                        "def {q_decl} (n : ℕ) [NeZero n] : KolmogorovMetricSpace.{{0}} where\n"
-                    ));
-                    out.push_str("  X := Fin n → ℝ\n");
-                    out.push_str(&format!("  ρ {xv} {yv} := {rhs_lean}\n"));
-                    out.push_str(
-                        "  dist_nonneg := by intro x y; exact ochevidno_linf_nonneg n x y\n",
-                    );
-                    out.push_str(
-                        "  eq_of_dist_eq_zero_iff := by intro x y; exact ochevidno_linf_eq_zero n x y\n",
-                    );
-                    out.push_str(
-                        "  «аксиома_симметрии» := by intro x y; exact ochevidno_linf_symm n x y\n",
-                    );
-                    out.push_str(
-                        "  «аксиома_треугольника» := by intro x y z; exact ochevidno_linf_triangle n x y z\n\n",
-                    );
-
-                    out.push_str(&format!(
-                        "/-- Согласованность расстояния `{decl_name}` со стандартной sup-метрикой на `Fin n → ℝ` в Mathlib. -/\n"
-                    ));
-                    out.push_str(&format!(
-                        "theorem {q_linf} (n : ℕ) [NeZero n] (x y : Fin n → ℝ) :\n    ({q_decl} n).ρ x y = dist x y := by\n  exact ochevidno_linf_eq_pi_dist n x y\n\n"
-                    ));
                 } else {
-                    let rhs_lean = self.render_expr_lean(rhs);
-                    out.push_str(
-                        "/-- Пример 2 (`ℝ¹`, Колмогоров–Фомин, Гл. II, § 1, с. 55): вещественная прямая с расстоянием `ρ(x, y) = |x - y|`. -/\n",
-                    );
                     out.push_str(&format!(
                         "def {q_decl} : KolmogorovMetricSpace.{{0}} where\n"
                     ));
                     out.push_str("  X := ℝ\n");
-                    out.push_str(&format!("  ρ {xv} {yv} := {rhs_lean}\n"));
-                    out.push_str("  dist_nonneg := by intro x y; ochevidno\n");
-                    out.push_str("  eq_of_dist_eq_zero_iff := by intro x y; ochevidno\n");
-                    out.push_str("  «аксиома_симметрии» := by intro x y; ochevidno\n");
-                    out.push_str("  «аксиома_треугольника» := by intro x y z; ochevidno\n\n");
                 }
+                out.push_str(&format!("  ρ {xv} {yv} := {rhs_lean}\n"));
+                out.push_str("  dist_nonneg := by intro x y; ochevidno\n");
+                out.push_str("  eq_of_dist_eq_zero_iff := by intro x y; ochevidno\n");
+                out.push_str("  «аксиома_симметрии» := by intro x y; ochevidno\n");
+                out.push_str("  «аксиома_треугольника» := by intro x y z; ochevidno\n\n");
             }
 
             Statement::VerbPred {
@@ -1283,20 +1141,38 @@ impl<'a> Elaborator<'a> {
                 }
             }
             MathExpr::Sum {
-                var, upper, body, ..
+                var,
+                lower,
+                upper,
+                body,
             } => {
                 let up_s = Self::render_nat_expr(upper);
                 let body_s = self.render_expr_lean(body);
-                format!("(∑ {var} : Fin {up_s}, {body_s})")
+                if matches!(lower.as_ref(), MathExpr::Number(1)) {
+                    format!("(∑ {var} : Fin {up_s}, {body_s})")
+                } else {
+                    let low_s = Self::render_nat_expr(lower);
+                    format!("(∑ {var} ∈ Finset.Icc ({low_s} : ℕ) ({up_s} : ℕ), {body_s})")
+                }
             }
             MathExpr::MaxRange {
-                var, upper, body, ..
+                var,
+                lower,
+                upper,
+                body,
             } => {
                 let up_s = Self::render_nat_expr(upper);
                 let body_s = self.render_expr_lean(body);
-                format!(
-                    "(Finset.univ.sup' Finset.univ_nonempty (fun ({var} : Fin {up_s}) => {body_s}))"
-                )
+                if matches!(lower.as_ref(), MathExpr::Number(1)) {
+                    format!(
+                        "(Finset.univ.sup' Finset.univ_nonempty (fun ({var} : Fin {up_s}) => {body_s}))"
+                    )
+                } else {
+                    let low_s = Self::render_nat_expr(lower);
+                    format!(
+                        "((Finset.Icc ({low_s} : ℕ) ({up_s} : ℕ)).sup' (by omega) (fun ({var} : ℕ) => {body_s}))"
+                    )
+                }
             }
             MathExpr::IndexedUnion { var, body } => {
                 let body_s = Self::render_set_expr_lean(body);
@@ -1582,5 +1458,32 @@ mod tests {
             err.contains("Опровергающий пример для аксиомы треугольника"),
             "got: {err}"
         );
+
+        let sqrt_scalar = r#"
+Пример Снежинка. Множество действительных чисел с расстоянием $\rho(x, y) = \sqrt{|x - y|}$ образует метрическое пространство $\mathbb{R}^1$.
+"#;
+        let mut p3 = Parser::new(sqrt_scalar).unwrap();
+        let doc3 = p3.parse_document().unwrap();
+        let out3 = Elaborator::new(&p3.env)
+            .elaborate_document(&doc3, "Snowflake")
+            .unwrap()
+            .lean_source;
+        assert!(out3.contains("X := ℝ"));
+        assert!(!out3.contains("lagrange_identity"));
+        assert!(!out3.contains("Пример 3"));
+
+        use crate::lexer::parse_math_span;
+        let MathNode::Expr(s1) = parse_math_span(r"\sum_{k=1}^{n} 1").unwrap() else {
+            panic!("expected sum expr");
+        };
+        let MathNode::Expr(s2) = parse_math_span(r"\sum_{k=2}^{n} 1").unwrap() else {
+            panic!("expected sum expr");
+        };
+        let elab_check = Elaborator::new(&p3.env);
+        assert_ne!(
+            elab_check.render_expr_lean(&s1),
+            elab_check.render_expr_lean(&s2)
+        );
+        assert!(elab_check.render_expr_lean(&s2).contains("Finset.Icc (2 : ℕ)"));
     }
 }

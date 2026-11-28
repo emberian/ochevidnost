@@ -1,29 +1,29 @@
 # Source-Fidelity & Deviations Ledger (`texts/`)
 
-**Invariant (Wave 2 onwards):** Verbatim primary sources live untouched in [`texts/verbatim/`](verbatim/). Every compiled `.och` or Lean-Russian text file in `texts/` (or `lean/`) that represents a published Russian or English mathematical text MUST list every single deviation from the printed source here (including `$...$` formula delimiters, header keywords, or typography). Silent paraphrasing to fit a parser is forbidden.
+**Invariant:** Verbatim primary sources live untouched in [`texts/verbatim/`](verbatim/). Every executable or structured Russian mathematical text in `texts/` sits beside a dedicated `.deviations.md` ledger documenting every typographical, delimiter, or structural difference from the printed edition. Silent paraphrasing to fit a parser is forbidden.
 
 ---
 
-## Audit of Legacy Wave 1 Paraphrased Files (`v0.1`)
+## Active Text & Deviation-Ledger Pairs
 
-### 1. `texts/kolmogorov_fomin_ch1_s1.och` vs Kolmogorov–Fomin, 7th ed., Ch. I § 1 (pp. 17–19)
-1. **Line 5:** Dropped `, \dots, а их элементы — малыми a, b, \dots` from p. 17's pre-typing convention, hiding the element-sort half of the convention.
-2. **Line 7:** Dropped `(или A 
-i a); запись a 
-otin A (или A 
-ot
-i a) означает, что элемент a не принадлежит A`.
-3. **Line 9:** Replaced the verbatim Russian relative-clause condition `Если все элементы, из которых состоит A, входят и в B (причем случай A = B не исключается)` with the symbolic formula `Если $x \in A \implies x \in B$`.
-4. **Line 11:** Extracted `множества, не содержащего ни одного элемента` out of `целесообразно ввести понятие пустого множества, т. е. множества, не содержащего ни одного элемента` (p. 17) into a standalone sentence.
-5. **Lines 19, 35:** Replaced p. 18's `Пусть A и B — произвольные множества; их суммой, или объединением C = A \cup B называется...` and `если A_lpha — произвольные множества, то их сумма igcup_lpha A_lpha есть совокупность элементов, каждый из которых принадлежит...` with uniform `Назовем объединением ...` frames.
-6. **Line 23:** Added idempotence laws `A \cup A = A, A \cap A = A` alongside p. 18's four commutativity/associativity equations.
-7. **Lines 27–32:** Replaced p. 18–19's Russian prose proof (`Это означает, что x входит в C и, кроме того, по крайней мере в одно из множеств A или B...`) with symbolic `\land` and `\lor` formulas inside `$...$`.
-8. **Line 39:** Trimmed `тех` and `которые не содержатся` (`совокупность тех элементов из A, которые не содержатся в B` → `совокупность элементов из A, не содержащихся в B`).
-9. **Line 41:** Compressed p. 19's two-sentence definition of symmetric difference into a single `называется множество $A 	riangle B = ...$` frame.
+1. **Kolmogorov–Fomin, Ch. I § 1 (pp. 17–20 — Set Algebra & Duality):**
+   - Verbatim visual transcription: [`texts/verbatim/kolmogorov_fomin_ch1_s1_pp17_20.verbatim.txt`](verbatim/kolmogorov_fomin_ch1_s1_pp17_20.verbatim.txt)
+   - Executable Lean-included `.och` document: [`texts/kolmogorov_fomin_ch1_s1_verbatim.och`](kolmogorov_fomin_ch1_s1_verbatim.och)
+   - Full page-by-page deviations ledger: [`texts/kolmogorov_fomin_ch1_s1_verbatim.deviations.md`](kolmogorov_fomin_ch1_s1_verbatim.deviations.md)
 
-### 2. `texts/kolmogorov_fomin_ch2_s1.och` vs Kolmogorov–Fomin, 7th ed., Ch. II § 1 (pp. 54–56)
-1. **Lines 5–7:** Replaced p. 54's expository paragraphs `[S1]–[S6]` with a synthetic `Проза. ... Конец прозы.` summary.
-2. **Line 16:** Dropped guillemets around `«запас точек»`.
-3. **Line 18:** Added explicit carrier variable `$X$` after `произвольного множества` and wrote `\cases{ 0, если x = y ; 1, если x 
-eq y }` instead of standard LaTeX `egin{cases} ... \end{cases}`.
-4. **Lines 22, 24, 26 (Critical Fixity 1 defect):** Shortened `Множество упорядоченных групп из n действительных чисел x = (x_1, \dots, x_n)` to `Множество упорядоченных групп`, deleting both `из n` and `действительных чисел` and replacing Examples 4 and 5's discourse framing (`Рассмотрим то же самое множество...`, `Возьмем снова то же самое множество, что и в примерах 3 и 4...`) with uniform `образует метрическое пространство` sentences; also omitted Kolmogorov–Fomin's Russian proof of Minkowski's inequality and Footnote 1 on pp. 55–56.
+2. **Kolmogorov–Fomin, Ch. II § 1 (pp. 54–58 — Metric Spaces & Examples 1–10):**
+   - Verbatim visual transcriptions: [`texts/verbatim/kolmogorov_fomin_p54.verbatim.och`](verbatim/kolmogorov_fomin_p54.verbatim.och), [`texts/verbatim/kolmogorov_fomin_ch2_s1_pp54_56.verbatim.txt`](verbatim/kolmogorov_fomin_ch2_s1_pp54_56.verbatim.txt), [`texts/verbatim/kolmogorov_fomin_ch2_s1_pp54_58.verbatim.txt`](verbatim/kolmogorov_fomin_ch2_s1_pp54_58.verbatim.txt)
+   - Full 5-page transcription hash-pinned by `KolmogorovFominCh2S1Frontier.lean`: [`texts/kolmogorov_fomin_ch2_s1_verbatim.och`](kolmogorov_fomin_ch2_s1_verbatim.och)
+   - Full page-by-page deviations & SHA-256 scan ledger: [`texts/kolmogorov_fomin_ch2_s1_verbatim.deviations.md`](kolmogorov_fomin_ch2_s1_verbatim.deviations.md)
+
+3. **Kourovka Notebook `♯` Open Problems (18th Russian `arXiv:1401.0296v1` & 21st English `arXiv:1401.0300v50`):**
+   - Verbatim primary extracts: [`texts/verbatim/kourovka_sharp_18ed_ru.verbatim.txt`](verbatim/kourovka_sharp_18ed_ru.verbatim.txt) (28 problems), [`texts/verbatim/kourovka_sharp_21ed_en.verbatim.txt`](verbatim/kourovka_sharp_21ed_en.verbatim.txt) (39 problems)
+   - Executable controlled Russian file (`KourovkaElab.lean` Lake input): [`texts/kourovka_sharp_ru.och`](kourovka_sharp_ru.och)
+   - Full 28-problem classification & deviations ledger: [`texts/kourovka_sharp_ru.deviations.md`](kourovka_sharp_ru.deviations.md)
+
+4. **V. I. Arnold's Opening Problems (*Задачи Арнольда*, 2000 & *Задачи для детей от 5 до 15 лет*, 2004):**
+   - Verbatim primary extract: [`texts/verbatim/arnold_opening_ru.verbatim.txt`](verbatim/arnold_opening_ru.verbatim.txt)
+   - Controlled Russian file: [`texts/arnold_problems_ru.och`](arnold_problems_ru.och)
+   - Full deviations & modeling ledger: [`texts/arnold_problems_ru.deviations.md`](arnold_problems_ru.deviations.md)
+
+*(Note: Wave 1's paraphrased `texts/kolmogorov_fomin_ch1_s1.och` and `texts/kolmogorov_fomin_ch2_s1.och` and their generated `.lean` twins were retired and removed in Wave 2 once `kolmogorov_fomin_ch1_s1_verbatim.och` and `kolmogorov_fomin_ch2_s1_verbatim.och` superseded them.)*

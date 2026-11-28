@@ -1,50 +1,54 @@
 # ochevidnost (`Язык очевидности`)
 
-Controlled mathematical Russian that elaborates to Lean 4 + Mathlib: **Glushkov's Evidence Algorithm (*Алгоритм очевидности*, 1970), finished — with a real kernel underneath and its frontier measured on real Russian mathematics.**
+Controlled mathematical Russian that elaborates inside Lean 4.36.0 + Mathlib: **Glushkov's Evidence Algorithm (*Алгоритм очевидности*, 1970), built with a real kernel underneath and measured by its frontier on real Soviet and Russian mathematics.**
 
-Glushkov's programme in *Кибернетика* (1970, № 2) has three parts: a natural mathematical language close to published Russian textbooks, an explicit information environment of named background theorems, and an evidence engine (*очевидно*) that grows until the proofs it accepts are as short as the ones in textbooks, then monographs, then papers — while exhibiting concrete refuting examples (*«вместе с построением опровергающих примеров»*) when a step is false. The Soviet system did not survive 1991, and its surviving heirs (ForTheL/SAD and Isabelle/Naproche) moved to controlled English and untyped first-order ATPs with no kernel proof objects. `ochevidnost` brings the programme back to Russian prose, with **Lean 4** as the kernel and **Mathlib** as the library — fed Soviet and Russian mathematics: Kolmogorov and Fomin, the Kourovka notebook, Arnold's problems, Kushner's constructive analysis.
+Glushkov's programme in *Кибернетика* (1970, № 2) has three parts: a natural mathematical language close to published Russian textbooks, an explicit information environment of named background theorems, and an evidence engine (*очевидно*) that grows until the proofs it accepts are as short as the ones in textbooks, then monographs, then papers — while exhibiting concrete refuting examples (*«вместе с построением опровергающих примеров»*) when a step is false. The Soviet system did not survive 1991, and its surviving heirs (ForTheL/SAD and Isabelle/Naproche) moved to controlled English and untyped first-order ATPs with no kernel proof objects. `ochevidnost` brings the programme back to Russian prose inside **Lean 4.36.0** and **Mathlib v4.36.0**.
 
 ---
 
-## Current Status & Honest Baseline
+## What Is Built and Kernel-Verified (`Lean 4.36.0` + `Mathlib v4.36.0`, `autoImplicit = false`, zero `sorry`)
 
-- **Primary-source audit & verbatim corpus (`sources/`, `texts/verbatim/`):**
-  - Every outside claim in `sources/` has been checked against primary publications, archived source tarballs, and live repositories; see [`sources/CHECKED.md`](sources/CHECKED.md) and [`docs/ancestors.md`](docs/ancestors.md) (SAD `2.3-25`, Paskevich 2007, Lyaletski–Verchinine 2010, Naproche 2009–2021, Medvedev's logic settled negatively in Sept 2026 via `arXiv:2609.11576` & `arXiv:2609.13359`, Kourovka `arXiv:1401.0300v50` + Russian 18th ed. `arXiv:1401.0296v1`, and Arnold's *Задачи Арнольда*).
-  - Verbatim primary texts are committed in [`texts/verbatim/`](texts/verbatim/) alongside [`texts/DEVIATIONS.md`](texts/DEVIATIONS.md) and the raw v0.1 compiler failure ledger [`docs/verbatim-failures-v0.1.md`](docs/verbatim-failures-v0.1.md): any difference between an `.och` file and the printed page must be explicitly listed in its sidecar file rather than silently paraphrased.
-- **Wave 1 Rust prototype & kernel-checked Lean modules (`src/`, `lean/`):**
-  - Exact **36-cell (`6 cases × 2 numbers × 3 genders` in `u64`)** Russian agreement engine (`src/morph.rs`), dynamic paradigm synthesis, `FM2` participial-attachment ambiguity rejection (`src/parser.rs`), pre-elaboration finite counterexample refuter (`src/refute.rs`), and v0.1 elaborator (`src/elaborate.rs`).
-  - Kernel-checked Lean modules for Kolmogorov–Fomin Ch. II § 1 ([`lean/Ochevidnost/KolmogorovFominCh2S1.lean`](lean/Ochevidnost/KolmogorovFominCh2S1.lean) — including the `KolmogorovMetricOn X ≃ MetricSpace X` equivalence, nonnegativity derivation from axioms 1)–3), `[NeZero n]` guard on $\mathbb{R}_\infty^n$, and the Lagrange double-sum / Cauchy–Bunyakovsky proof authored by **`GPT-6.2 Astra`** in [`reviews/2026-11-27-astra-wave1-review.md`](reviews/2026-11-27-astra-wave1-review.md)) and Ch. I § 1 ([`lean/Ochevidnost/KolmogorovFominCh1S1.lean`](lean/Ochevidnost/KolmogorovFominCh1S1.lean) — including Kolmogorov–Fomin's two-sided proper subset `A ⊆ X ∧ A ≠ X ∧ A ≠ ∅`).
-- **Cross-family reviews & candid defect inventory (`reviews/`, `HORSESHIT.md`):**
-  - Read **[`HORSESHIT.md`](HORSESHIT.md)** and **[`reviews/2026-11-28-claude-wave1-steer.md`](reviews/2026-11-28-claude-wave1-steer.md)** before trusting any generality claim in the v0.1 prototype: Wave 1 paraphrased several `.och` sentences to fit its recursive-descent parser, emitted the $\mathbb{R}^n$ Lagrange/Minkowski proof and three Ch. I definitions from Rust string templates, and left Russian set definitions decorative by elaborating downstream `∪`/`∩`/`△` directly to Mathlib operators. Wave 2 replaces those seams directly.
+1. **The Glushkov Frontier on Verbatim Kolmogorov–Fomin Ch. II § 1 (pp. 54–58, Examples 1–10):**
+   - **Annotated frontier report:** [`docs/glushkov-frontier-kf-ch2s1.md`](docs/glushkov-frontier-kf-ch2s1.md) · **Lean companion:** [`lean/Ochevidnost/KolmogorovFominCh2S1Frontier.lean`](lean/Ochevidnost/KolmogorovFominCh2S1Frontier.lean) · **Verbatim transcription & deviations:** [`texts/kolmogorov_fomin_ch2_s1_verbatim.och`](texts/kolmogorov_fomin_ch2_s1_verbatim.och), [`texts/kolmogorov_fomin_ch2_s1_verbatim.deviations.md`](texts/kolmogorov_fomin_ch2_s1_verbatim.deviations.md).
+   - **Four-rung transactional `TacticM` engine (`ochevidno`):** [`lean/Ochevidnost/Engine.lean`](lean/Ochevidnost/Engine.lean) — Rung 0 (logic, congruence, extensionality), Rung 1 (1-layer document-local definition unfolding a la SAD's `Unfold.hs` + piecewise splits), Rung 2 (`Finset` sum/supremum structural rules + bounded `grind`/`aesop`), Rung 3 (real linear/nonlinear arithmetic, positivity, `|·|` and `√·` order rules). Every proof term synthesized by `ochevidno` is inspected (`getUsedConstants`) to forbid silent citation of document theorems; classical named theorems (`cauchy_bunyakovsky`, `holder` in [`lean/Ochevidnost/InfoEnv/Analysis.lean`](lean/Ochevidnost/InfoEnv/Analysis.lean)) enter only when cited via `[using ...]`.
+   - **What the frontier finds on the printed book:** On p. 55 bottom (*«Но это неравенство сразу следует из известного неравенства Коши–Буняковского»*), formula `(3)` is refused (`---- | ----`) even with `(4)` instantiated at `a, b` — and then each displayed link of p. 56's follow-up explanation (*«Действительно, в силу этого неравенства имеем...»*) closes step-by-step (`---3`, `---- → ---3` with `(4)`, `---3`, `-123`, `---3`), mechanically explaining why Kolmogorov and Fomin supplied the p. 56 square-expansion chain after writing *"сразу следует"*. On p. 56 Examples 5 ($\mathbb{R}_\infty^n$) and 6 ($C[a, b]$), the frontier surfaces the implicit nonemptiness guards (`[NeZero n]`, `a ≤ b`), and on p. 57 Example 8 ($C_2[a, b]$) the strict `a < b` guard needed for separation.
+   - **Certified `ℚ` counterexample refuter:** [`lean/Ochevidnost/Refute.lean`](lean/Ochevidnost/Refute.lean) searches exact rational grids (`Option ℚ` with exact rational square roots `sqrtExact?`) and lifts any found counterexample via `Failure.refutes` into a kernel-proved negation over `ℝ` — refuting $(x - y)^2$, $|x - y| + x - y$, and Kolmogorov–Fomin p. 58 Footnote 1's $p = 1/2 < 1$ Minkowski counterexample (`x = (0,0), y = (1,0), z = (1,1)`, $\rho(x, z) = 4 > 1 + 1 = 2$).
+
+2. **Native Russian Elaboration Inside Lean 4 + Drussky 72-Cell Morphology + `#tooth` Mutation Gates (Kolmogorov–Fomin Ch. I § 1, pp. 17–20):**
+   - **Lean-native frontend:** [`lean/Ochevidnost/Document.lean`](lean/Ochevidnost/Document.lean) (`включить_текст`), [`Syntax.lean`](lean/Ochevidnost/Syntax.lean), [`Elab.lean`](lean/Ochevidnost/Elab.lean), [`Pretyping.lean`](lean/Ochevidnost/Pretyping.lean), [`Claims.lean`](lean/Ochevidnost/Claims.lean), [`Formula.lean`](lean/Ochevidnost/Formula.lean), and compositional scope/perturbation tests in [`SyntaxTests.lean`](lean/Ochevidnost/SyntaxTests.lean).
+   - **72-cell Russian morphology (`6 cases × 2 numbers × 3 genders × 2 animacy`):** [`lean/Ochevidnost/Morphology.lean`](lean/Ochevidnost/Morphology.lean) & [`MorphologyData.lean`](lean/Ochevidnost/MorphologyData.lean) (exported via [`scripts/export_drussky_lexicon.py`](scripts/export_drussky_lexicon.py)), preserving `ё` (`всё` vs `все`), distinguishing animate vs inanimate accusatives (`все элементы` vs `всех учеников`), failing closed on unknown spellings even in expository `Изложение` blocks, and synthesizing paradigms only when a definition introduces a new word.
+   - **Load-bearing Russian definitions (`#tooth` & `#assert_definitions_load_bearing`):** In [`lean/Ochevidnost/KolmogorovFominCh1S1Verbatim.lean`](lean/Ochevidnost/KolmogorovFominCh1S1Verbatim.lean) (elaborating [`texts/kolmogorov_fomin_ch1_s1_verbatim.och`](texts/kolmogorov_fomin_ch1_s1_verbatim.och)), symbols `⊂`, `∅`, `∪`, `∩`, `∖`, `△`, `⋃_α`, `⋂_α` resolve in declaration order to the chapter's own Russian-defined notions; `книжное_доказательство` checks each Russian proof step strictly from its predecessor (rejecting false intermediate claims even on `A = A`); [`Fidelity.lean`](lean/Ochevidnost/Fidelity.lean) verifies every Russian definition is used by a non-trivial universal theorem; and [`Tooth.lean`](lean/Ochevidnost/Tooth.lean) (ported from `obend`) replays stored proof closures under **all 10 definition mutations**, verifying kernel rejection before Mathlib bridge theorems are stated.
+
+3. **Kostyrko–Zhezherun Kernel-Checked Interlingua on the Kourovka `♯` Open Problems + Arnold's Problems + Constructive Kushner Spike:**
+   - **Blinded Russian ↔ English Kourovka experiment:** [`docs/kourovka-interlingua.md`](docs/kourovka-interlingua.md) · [`lean/Ochevidnost/KourovkaRu.lean`](lean/Ochevidnost/KourovkaRu.lean) (8 problems from the Russian 18th ed. `arXiv:1401.0296v1`, by `GPT-6.2 Astra`, with satisfiability and boundary counterexamples including $|\operatorname{Aut}(C_4 \times C_2)| = 8$) · [`lean/Ochevidnost/KourovkaEn.lean`](lean/Ochevidnost/KourovkaEn.lean) (8 problems from the English 21st ed. `arXiv:1401.0300v50`, formalized blind by `Devin`) · [`lean/Ochevidnost/KourovkaInterlingua.lean`](lean/Ochevidnost/KourovkaInterlingua.lean) · [`lean/Ochevidnost/KourovkaElab.lean`](lean/Ochevidnost/KourovkaElab.lean) · [`lean/Ochevidnost/KourovkaEndToEnd.lean`](lean/Ochevidnost/KourovkaEndToEnd.lean).
+   - **Results:** `KourovkaElab.lean` parses and elaborates the Russian questions directly from [`texts/kourovka_sharp_ru.och`](texts/kourovka_sharp_ru.och) (resolving e.g. `"Существуют ли простые группы простого порядка?"` to `IsSimpleGroup G ∧ (Nat.card G).Prime`). Lean proves full `Russian ↔ English` equivalences on **`5.39`** (both forms), **`8.52`**, **`16.30`** (`Fin (n+1)` vs `List.IsChain` composition and principal/chief series), **`16.63`**, and **`16.78`** (including three-universe invariance `interlingua_16_78_universes.{g, k, w}` via a countable Skolem-hull simple subgroup). On Shaptala's **`11.115`**, Lean proves `«Задача_11_115» → Kourovka_11_115_en`, constructs an explicit **`FreeGroup (Fin 2) ↠ alternatingGroup (Fin 5)` witness (`shaptala_domain_diverges_on_A5`)** admitted by Russian *«максимальной в X подгруппой»* (`¬ IsCoatom N`) and excluded by Devin's blinded English reading (`¬ IsMaximalNormalSubgroup N`), and proves via `русский_вариант` (`endToEnd_11_115_normal_variant_iff_en`) that inserting the single Russian word `нормальной` makes the elaborated Russian statement equivalent to Devin's English statement.
+   - **V. I. Arnold's problems:** [`lean/Ochevidnost/ArnoldRu.lean`](lean/Ochevidnost/ArnoldRu.lean) & [`texts/arnold_problems_ru.och`](texts/arnold_problems_ru.och) — includes a **complete kernel-checked proof of Arnold's `1958-2` equifacial tetrahedron theorem** (`EqualAreas s → OppositeEdges s ∧ CongruentFaces s` over `Affine.Simplex ℝ (EuclideanSpace ℝ (Fin 3)) 3` and 2D Hausdorff measure, with `#tooth` mutation checks in `KourovkaEndToEnd.lean`), `1959-1` complexified circle map, and proofs of MCCME `27`, `36`, and `73` (Poincaré recurrence).
+   - **Constructive Kushner miniature (`#assert_no_choice`):** [`lean/Ochevidnost/Spike/NativeElabSpike.lean`](lean/Ochevidnost/Spike/NativeElabSpike.lean) formalizes Kushner (*Лекции по конструктивному математическому анализу*, 1973, Гл. II, § 1, Теорема 2(2), с. 121) using `осуществимо` (`Subtype`) and verifies via `collectAxioms` that its computational realiser rests only on `[propext, Quot.sound]` with **zero `Classical.choice`**.
 
 ---
 
 ## Quickstart
 
 ```sh
-# Run the Rust morphology, parser, refuter, and elaborator unit tests:
+# Build all Lean 4.36.0 + Mathlib v4.36.0 targets (on a machine with a warm Mathlib cache):
+cd lean && lake build
+
+# Run the standalone Rust tokenizer / morphology / refuter library tests (14 tests):
 cargo test --lib
-
-# Inspect Russian morphological bitmasks for any inflected mathematical phrase:
-cargo run -- morph Метрическим пространством определенной функции следующим трем аксиомам
-
-# Elaborate Controlled Mathematical Russian (.och) into Lean 4:
-cargo run -- elaborate texts/kolmogorov_fomin_ch2_s1.och -o lean/Ochevidnost/KolmogorovFominCh2S1.lean
-cargo run -- elaborate texts/kolmogorov_fomin_ch1_s1.och -o lean/Ochevidnost/KolmogorovFominCh1S1.lean
 ```
 
 ---
 
 ## Where Things Are
 
-- [`START.md`](START.md) & [`TERMINAL.md`](TERMINAL.md): the founding problem statement and working rules.
-- [`HORSESHIT.md`](HORSESHIT.md): candid inventory of every v0.1 template seam, paraphrase fixity, and architectural debt.
-- [`reviews/`](reviews/): cross-family architectural, morphological, and methodological critiques (`GPT-6.2 Astra`, `Kimi`, `Claude`).
-- [`docs/ancestors.md`](docs/ancestors.md): primary-source study of Glushkov's Evidence Algorithm, ForTheL/SAD `2.3-25`, and Naproche.
-- [`docs/kolmogorov-fomin-page.md`](docs/kolmogorov-fomin-page.md): clause-by-clause and case-binding analysis of Kolmogorov–Fomin Ch. II p. 54, obviousness classes `E1`–`E5`, and failure modes `FM1`–`FM6`.
-- [`docs/verbatim-failures-v0.1.md`](docs/verbatim-failures-v0.1.md): exact failure map when verbatim Kolmogorov–Fomin pages are fed unchanged to the v0.1 Rust compiler.
-- [`docs/grammar.md`](docs/grammar.md): formal EBNF and elaboration judgements.
-- [`sources/CHECKED.md`](sources/CHECKED.md): primary-source verification ledger for every item in [`sources/`](sources/) (originating from [nextember](https://github.com/emberian/nextember)).
+- [`START.md`](START.md) & [`TERMINAL.md`](TERMINAL.md): founding problem statement and working rules.
+- [`HORSESHIT.md`](HORSESHIT.md): candid inventory of what was broken in v0.1, what Wave 2 replaced, and what remains open.
+- [`docs/glushkov-frontier-kf-ch2s1.md`](docs/glushkov-frontier-kf-ch2s1.md): the annotated 5-page Glushkov Frontier on Kolmogorov–Fomin Ch. II § 1.
+- [`docs/kourovka-interlingua.md`](docs/kourovka-interlingua.md): blinded Russian ↔ English Kourovka `♯` interlingua report and $F_2 \twoheadrightarrow A_5$ domain-divergence analysis.
+- [`docs/ancestors.md`](docs/ancestors.md), [`docs/kolmogorov-fomin-page.md`](docs/kolmogorov-fomin-page.md), [`docs/grammar.md`](docs/grammar.md), [`docs/verbatim-failures-v0.1.md`](docs/verbatim-failures-v0.1.md).
+- [`texts/`](texts/) & [`texts/DEVIATIONS.md`](texts/DEVIATIONS.md): verbatim extracts (`texts/verbatim/`) and executable Russian mathematical texts with explicit deviation ledgers.
+- [`reviews/`](reviews/): cross-family critiques and design reports (`GPT-6.2 Astra`, `Claude`, `Kimi`, `Devin`).
+- [`sources/CHECKED.md`](sources/CHECKED.md): primary-source verification ledger for every item in [`sources/`](sources/).
 
 ---
 
@@ -52,13 +56,11 @@ cargo run -- elaborate texts/kolmogorov_fomin_ch1_s1.och -o lean/Ochevidnost/Kol
 
 `ochevidnost` is part of the open formal-assurance workshop mapped in **[`whatember`](https://github.com/emberian/whatember)** ([live site](https://emberian.github.io/whatember/)).
 
-- **[`obend`](https://github.com/emberian/obend)** (*Objective Bend*): `obend`'s kernel-level **`#tooth`** command (`lean/Obend/Tactic/Tooth.lean`) replays stored proof closures in a scratch kernel environment under controlled safe-definition mutations, rejecting any theorem whose proof still succeeds when a definition it claims to rely on is mutated. `ochevidnost` adapts `#tooth` directly to enforce that Russian-derived definitions are genuinely load-bearing in downstream theorems and that open-problem hypotheses in Kourovka/Arnold formalizations are neither vacuous nor decorative.
+- **[`obend`](https://github.com/emberian/obend)** (*Objective Bend*): [`lean/Ochevidnost/Tooth.lean`](lean/Ochevidnost/Tooth.lean) ports `obend`'s kernel-level `#tooth` proof-closure mutation checker (`lean/Obend/Tactic/Tooth.lean`) directly into `ochevidnost`, enforcing across `KolmogorovFominCh1S1Verbatim.lean` and `KourovkaEndToEnd.lean` that Russian-derived definitions and geometric hypotheses break downstream stored proofs when mutated.
 - **[`minidregg`](https://github.com/emberian/minidregg)** & **[`dregg`](https://github.com/emberian/dregg)** (*breadstuffs*): sibling systems exploring constructive kernel refusal diagnostics and witness-settled formal conjectures; no code interface connects them to `ochevidnost` yet.
 
 ---
 
-## Active Wave 2 Work
+## Attribution
 
-1. **The Glushkov Frontier on Verbatim Kolmogorov–Fomin Ch. II § 1:** Compile verbatim pp. 54–56 (including the Russian proof of Minkowski's inequality via `Полагая` and cited Cauchy–Bunyakovsky) against a strict zero-injection `TacticM` `ochevidno` engine, recording at each engine rung which textbook steps are evident, which require the textbook's intermediate steps, and which fail with an unsolved goal or concrete refutation witness.
-2. **`ochevidnost` Inside Lean 4 (`Lean.Elab` + Drussky Mathematical Morphology + `#tooth`):** Move syntax, dynamic Russian definitions, per-document notation (`⊂`, `∪`, `∩`, `\`, `△`), and `TermElabM` polysemy resolution inside Lean 4.36.0, backed by mathematical Russian paradigm data (with animacy and zero wildcard OOV fallbacks) and `#tooth` definition-mutation gates.
-3. **Kernel-Checked Russian ↔ English Interlingua on the Kourovka `♯` Open Problems:** Test Kostyrko and Zhezherun's interlingua hypothesis with the Lean kernel by elaborating verbatim Russian (`arXiv:1401.0296v1`) and verbatim English (`arXiv:1401.0300v50`) statements of the `♯` open problems through independent blinded paths and proving `Russian_Prop ↔ English_Prop` in Lean.
+Built collaboratively across model families: **`GPT-6.2 Astra`** authored the Lean 4.36.0 native elaborator, Drussky morphology indexer, `#tooth`/`Fidelity` port, 4-rung `Engine.lean` + `Refute.lean` + Glushkov Frontier companion, `KourovkaRu`/`KourovkaElab`/`KourovkaInterlingua`, `ArnoldRu` (including the proof of Arnold `1958-2`), and the Kushner constructive spike; **`Devin`** authored the blinded English `KourovkaEn.lean` formalizations; **`Kimi`** contributed the Russian morphology and group-theoretic convention audits; **`Claude`** authored the Wave 1 architectural review steer; and **`Gemini 4 Carbon (High)`** conducted primary-source audits, baseline prototypes, cross-family orchestration, and `KourovkaEndToEnd.lean` integration.
