@@ -1,9 +1,11 @@
 import Lean
+import Ochevidnost.Morphology
 
 /-! Include a Russian source document in the current Lean namespace. Parsing each command
 against the updated environment lets a definition introduce notation for the next sentence. -/
 
-open Lean Elab Command in
+open Lean Elab Command
+
 elab "включить_текст " source:str : command => do
   let parent := (System.FilePath.mk (← read).fileName).parent.getD "."
   let path := parent / source.getString
@@ -26,4 +28,6 @@ elab "включить_текст " source:str : command => do
     cursor := next
 
 /-- Editorial source material between formal commands, including captions and examples. -/
-elab "Изложение " _text:str : command => pure ()
+elab "Изложение " passage:str : command => do
+  if let .error reason := Ochevidnost.Morphology.checkSpelling (← getEnv) passage.getString then
+    throwErrorAt passage "{reason}"
