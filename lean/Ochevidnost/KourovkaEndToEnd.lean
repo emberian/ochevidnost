@@ -12,6 +12,7 @@ import Ochevidnost.Tooth
    Russian perturbation `«СредиНормальных» ↔ Kourovka_11_115_en`.
 2. Exercises `Ochevidnost.Tooth` (`#tooth`) on V. I. Arnold's proved theorems in
    `Ochevidnost.ArnoldRu` (`1958-2` equifacial tetrahedron and `36` cube-sum).
+3. Runs the Kourovka `#tooth` on `KourovkaRu.power_mem` (the witness chain of 11.115).
 -/
 
 set_option autoImplicit false
@@ -82,5 +83,14 @@ open ArnoldRu
 #tooth «Арнольд_36» by mutation cubeDifference := fun xs => xs.sum ^ 2 - (xs.map (· ^ 2)).sum
 
 end ArnoldTeeth
+
+section KourovkaTeeth
+open KourovkaRu
+
+/- With the exponent-sum homomorphism made trivial, a letter to the first power
+would lie in the preimage of 2ℤ although 2 does not divide 1. -/
+#tooth power_mem by mutation degree := fun {_} => 1
+
+end KourovkaTeeth
 
 end Ochevidnost.EndToEnd

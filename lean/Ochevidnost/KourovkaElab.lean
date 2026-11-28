@@ -5,7 +5,9 @@ import Ochevidnost.Elab
 formula islands case-sensitive. Agreement uses the same case × number × gender ×
 animacy cells as the set-theory frontend. Mathematical names enter scope at their
 noun phrases. The two readings of a parenthesized series modifier stay paired
-across «соответственно». -/
+across «соответственно». A quantified noun phrase inside a clause («каждой
+конечной группы», «$n$ системных нормализаторов») waits in a store and takes
+scope over that clause in surface order. -/
 
 set_option autoImplicit false
 
@@ -14,8 +16,36 @@ namespace KourovkaElab
 open Lean Elab Command Ochevidnost.Morphology
 open KourovkaRu
 
+universe u v
+
+/-! Denotations of single lemmas that Mathlib does not name. -/
+
+/-- «гиперцентр»: the union of the upper central series. -/
+def Hypercenter (G : Type u) [Group G] : Subgroup G := ⨆ k, Subgroup.upperCentralSeries G k
+
+/-- «метабелев»: the second derived subgroup is trivial. -/
+def IsMetabelian (G : Type u) [Group G] : Prop := Subgroup.derivedSeries G 2 = ⊥
+
+/-- «силовский»: a maximal p-subgroup for some prime p. -/
+def IsSylowSubgroup {G : Type u} [Group G] (S : Subgroup G) : Prop :=
+  ∃ p : ℕ, p.Prime ∧ IsPGroup p S ∧ ∀ Q : Subgroup G, IsPGroup p Q → S ≤ Q → Q = S
+
+/-- «рекурсивно перечислимый» of a set of groups. A set of groups is given to an
+algorithm by finite presentations: the predicate is on the codes whose letters
+are in range and whose presented group belongs to the set. -/
+def ClassRE (C : ∀ (G : Type) [Group G], Prop) : Prop :=
+  REPred fun c : PresentationCode =>
+    (∀ w ∈ c.2, ∀ a ∈ w, a.1 < c.1) ∧ C (PresentedGroup (readWord c.1 '' {w | w ∈ c.2}))
+
+/-- «рекурсивный» of a set of groups, on the same codes. -/
+def ClassComputable (C : ∀ (G : Type) [Group G], Prop) : Prop :=
+  ComputablePred fun c : PresentationCode =>
+    (∀ w ∈ c.2, ∀ a ∈ w, a.1 < c.1) ∧ C (PresentedGroup (readWord c.1 '' {w | w ∈ c.2}))
+
 private inductive SortOf where
   | group | subgroup (ambient : String) | number
+  /-- `count` subgroups of `ambient`, indexed by `Fin count`. -/
+  | family (count ambient : String)
   deriving BEq, Inhabited
 
 private structure Ref where
@@ -28,6 +58,9 @@ private def Ref.id (r : Ref) : Ident := mkIdent (.mkSimple r.name)
 private structure Context where
   words : List String
   refs : Array Ref := #[]
+  /-- Quantified noun phrases of the open clause, outermost first: existential
+  or universal, the letters bound, and their restrictions. -/
+  store : Array (Bool × Array Ref × List Term) := #[]
 
 private abbrev P := StateT Context CommandElabM
 
@@ -93,13 +126,23 @@ private def models : List (String × String × String × String) :=
   [("подгруппа", "подгрупп", "группа", "групп"),
    ("инволюция", "инволюци", "станция", "станци"),
    ("автоморфизм", "автоморфизм", "аргумент", "аргумент"),
-   ("ряд", "ряд", "аргумент", "аргумент")] ++
+   ("ряд", "ряд", "аргумент", "аргумент"),
+   ("этот", "эт", "один", "одн")] ++
+  (["гиперцентр", "центр", "коммутант", "нормализатор"].map
+    fun l => (l, l, "аргумент", "аргумент")) ++
   (["конечный", "бесконечный", "нетривиальный", "неединичный", "счётный",
     "свободный", "нормальный", "собственный", "максимальный", "разрешимый",
-    "линейный", "порождённый", "определённый", "композиционный", "главный"].map
+    "линейный", "порождённый", "определённый", "композиционный", "главный",
+    "натуральный", "нильпотентный", "системный", "представимый", "перечислимый",
+    "рекурсивный"].map
     fun l => (l, (l.dropEnd 2).toString, "новый", "нов")) ++
-  (["нециклический", "периодический"].map
+  (["нециклический", "периодический", "силовский"].map
     fun l => (l, (l.dropEnd 2).toString, "русский", "русск"))
+
+/-- Adjectives in -ев (абелев) have short nominatives and the full oblique endings. -/
+private def possessive : List (String × String) :=
+  [("", "новый"), ("а", "новая"), ("о", "новое"), ("ы", "новые")] ++
+  ["ого", "ому", "ым", "ом", "ой", "ую", "ых", "ыми"].map fun e => (e, "нов" ++ e)
 
 private def readings (env : Environment) (w : String) : List Reading := Id.run do
   let mut rs := (analyze env w).toList
@@ -107,15 +150,23 @@ private def readings (env : Environment) (w : String) : List Reading := Id.run d
   if w == "порядок" then candidates := ("порядок", "порядок", "аргумент", "аргумент") :: candidates
   else if w.startsWith "порядк" && w != "порядк" then
     candidates := ("порядок", "порядк", "аргумент", "аргумент") :: candidates
+  else if w == "этот" then candidates := ("этот", "этот", "один", "один") :: candidates
   for (lexeme, stem, model, base) in candidates do
     if w.startsWith stem then
       for r in analyze env (base ++ (w.drop stem.length).toString) do
         if r.lemma == model && r.agr != 0 then rs := ⟨lexeme, r.pos, r.agr⟩ :: rs
-  for l in ["абелев", "неабелев"] do
-    for (ending, form) in [("", "новый"), ("а", "новая"), ("о", "новое"), ("ы", "новые")] do
+  for l in ["абелев", "неабелев", "метабелев"] do
+    for (ending, form) in possessive do
       if w == l ++ ending then
         for r in analyze env form do
           if r.lemma == "новый" then rs := ⟨l, r.pos, r.agr⟩ :: rs
+  -- такой declines like простой, with и for ы after the velar.
+  if w.startsWith "так" then
+    let ending := (w.drop 3).toString
+    unless ending.startsWith "ы" do
+      let ending := if ending.startsWith "и" then "ы" ++ (ending.drop 1).toString else ending
+      for r in analyze env ("прост" ++ ending) do
+        if r.lemma == "простой" && r.agr != 0 then rs := ⟨"такой", r.pos, r.agr⟩ :: rs
   return rs
 
 private def reading? (w pos : String) (c : Case) : P (Option Reading) := do
@@ -130,18 +181,25 @@ private def inflect (pos : String) (c : Case) : P Reading := do
   let some r ← reading? w pos c | throwError "expected {pos} ({repr c}), found «{w}»"
   return r
 
+/-- An adverb forms one modifier with the adjective or participle it governs. -/
+private def adverbs : List (String × List String) :=
+  [("конечно", ["порождённый", "определённый", "представимый"]),
+   ("рекурсивно", ["перечислимый"])]
+
 private def adjectives (c : Case) : P (List String × Agr) := do
   let mut mods := #[]
   let mut cells : Agr := -1
   repeat
-    let finiteAdv ← accept "конечно"
+    let adverb ← peek
+    let governed := adverbs.lookup adverb
+    if governed.isSome then discard pop
     let some r ← reading? (← peek) "adj" c | do
-      if finiteAdv then throwError "конечно requires a participle"
+      if governed.isSome then throwError "{adverb} requires a participle"
       break
     discard pop
-    if finiteAdv && !(["порождённый", "определённый"].contains r.lemma) then
-      throwError "unexpected конечно before {r.lemma}"
-    mods := mods.push (if finiteAdv then "конечно " ++ r.lemma else r.lemma)
+    if let some allowed := governed then
+      unless allowed.contains r.lemma do throwError "unexpected {adverb} before {r.lemma}"
+    mods := mods.push (if governed.isSome then adverb ++ " " ++ r.lemma else r.lemma)
     cells := cells &&& r.agr
   return (mods.toList, cells)
 
@@ -202,6 +260,10 @@ private def implications (ps : List Term) (q : Term) : P Term :=
 private def groupU : Ident := mkIdent `uGroup
 private def fieldV : Ident := mkIdent `vField
 
+/-- A count is a numeral or the letter of a number in scope. -/
+private def countTerm (s : String) : Term :=
+  if s.toNat?.isSome then Syntax.mkNumLit s else mkIdent (.mkSimple s)
+
 private def quantify (existential : Bool) (rs : Array Ref) (body : Term) : P Term :=
   rs.foldrM (init := body) fun r q => do
     let x := r.id
@@ -212,6 +274,7 @@ private def quantify (existential : Bool) (rs : Array Ref) (body : Term) : P Ter
     | k =>
       let ty ← match k with
         | .subgroup a => `(Subgroup $(mkIdent (.mkSimple a)))
+        | .family n a => `(Fin $(countTerm n) → Subgroup $(mkIdent (.mkSimple a)))
         | _ => `(ℕ)
       if existential then `(∃ ($x:ident : $ty), $q) else `(∀ ($x : $ty), $q)
 
@@ -220,12 +283,17 @@ private def attributeProp (sort : SortOf) (x : Term) (mod : String) (bound : Opt
   match sort, mod with
   | .number, "простой" | .group, "простой" => `(простой $x)
   | .number, "нечётный" => `(Odd $x)
+  -- Russian usage: the natural numbers begin with one.
+  | .number, "натуральный" => `(0 < $x)
   | .group, "счётный" => `(Countable $x)
   | .group, "конечный" => `(Finite $x)
   | .group, "бесконечный" => `(Infinite $x)
   | .group, "нетривиальный" => `(Nontrivial $x)
   | .group, "конечно порождённый" => `(Group.FG $x)
-  | .group, "конечно определённый" => `(Group.IsFinitelyPresented $x)
+  | .group, "конечно определённый" | .group, "конечно представимый" =>
+    `(Group.IsFinitelyPresented $x)
+  | .group, "нильпотентный" => `(Group.IsNilpotent $x)
+  | .group, "метабелев" => `(IsMetabelian $x)
   | .group, "периодический" => `(IsMulTorsion $x)
   | .group, "свободный" => `(IsFreeGroup $x)
   | .group, "нециклический" => `(¬ IsCyclic $x)
@@ -238,6 +306,7 @@ private def attributeProp (sort : SortOf) (x : Term) (mod : String) (bound : Opt
   | .subgroup _, "нормальный" => `(Subgroup.Normal $x)
   | .subgroup _, "неединичный" | .subgroup _, "нетривиальный" => `($x ≠ ⊥)
   | .subgroup _, "собственный" => `($x ≠ ⊤)
+  | .subgroup _, "силовский" => `(IsSylowSubgroup $x)
   | _, _ => throwError "modifier «{mod}» does not describe {x}"
 
 /- Typed denotations of formula islands. A carrier denotes its top subgroup in
@@ -263,6 +332,8 @@ private def valueOf (r : Ref) : Value := match r.sort with
   | .group => .carrier r.id (some r.name)
   | .subgroup a => .subgroup a r.id
   | .number => .number r.id
+  -- A family has no letter in the text, so no formula can mention it.
+  | .family .. => .carrier r.id none
 
 private def commonAmbient (a b : String) : P Unit := do
   unless a == b do throwError "incompatible ambient groups {a} and {b}"
@@ -495,6 +566,129 @@ private def introduce (np : NP) (c : Case) (ns : List String) :
 private def subjectName : P String := do
   if (← peek).startsWith "$" then symbol else return s!"_subject{(← get).refs.size}"
 
+/-- Run a noun phrase that binds letters and leave its quantifier in the store. -/
+private def stored (existential : Bool) (act : P (Ref × List Term)) : P Ref := do
+  let before := (← get).refs.size
+  let (r, facts) ← act
+  modify fun c => { c with store := c.store.push (existential, c.refs.extract before, facts) }
+  return r
+
+/-- Close a clause: stored quantifiers take scope in surface order, and their
+letters leave the scope of the surrounding text. -/
+private def closeClause (base : Nat) (body : Term) : P Term := do
+  let q ← (← get).store.foldrM (init := body) fun (existential, rs, facts) q => do
+    if existential then quantify true rs (← conjunction (facts ++ [q]))
+    else quantify false rs (← implications facts q)
+  modify fun c => { c with store := #[], refs := c.refs.extract 0 base }
+  return q
+
+private def determiners : List String := ["каждый", "любой", "некоторый", "этот"]
+
+private def determiner? (c : Case) : P (Option Reading) := do
+  let some r ← reading? (← peek) "adj" c | return none
+  return if determiners.contains r.lemma then some r else none
+
+/-- The group a functional noun or a kind of subgroups is taken in: quantified
+(«каждой конечной группы»), anaphoric («этой группы») or named («группы $G$»). -/
+private def groupArgument (c : Case) : P Ref := do
+  let det ← determiner? c
+  if det.isSome then discard pop
+  let np ← nounPhrase c
+  checkNumber np c .sg
+  unless np.head == "группа" do throwError "expected a group, found «{np.head}»"
+  let some det := det | do
+    bareHead np "группа"
+    let r ← resolve (← symbol)
+    unless r.sort == .group do throwError "{r.name} does not denote a group"
+    return r
+  agreement np c det c
+  if det.lemma == "этот" then
+    bareHead np "группа"
+    let some r := (← get).refs.toList.reverse.find? (·.sort == .group)
+      | throwError "«{det.lemma}» has no antecedent group"
+    return r
+  stored (det.lemma == "некоторый") do
+    let ([r], facts) ← introduce np c [← subjectName] | throwError "expected one group"
+    return (r, facts)
+
+private def groupFollows (c : Case) : P Bool := do
+  return (← determiner? c).isSome || (← reading? (← peek) "noun" c).any (·.lemma == "группа")
+
+/-- A kind of subgroups: the head noun with its modifiers. «Системный нормализатор»
+is one term; a bare «нормализатор» would need the subgroup it normalizes. -/
+private def subgroupKind (np : NP) (a : String) (x : Term) : P (List Term) := do
+  plain np
+  if np.prime.isSome then throwError "unexpected prime index on «{np.head}»"
+  match np.head with
+  | "подгруппа" => np.mods.mapM (attributeProp (.subgroup a) x ·)
+  | "нормализатор" =>
+    unless np.mods.contains "системный" do throwError "«нормализатор» needs its argument"
+    return (← `(IsSystemNormalizer $x)) ::
+      (← (np.mods.erase "системный").mapM (attributeProp (.subgroup a) x ·))
+  | head => throwError "«{head}» is not a kind of subgroups"
+
+/-- Nouns that send a group to one of its subgroups. -/
+private def functions : List (String × Name) :=
+  [("гиперцентр", ``Hypercenter), ("центр", ``Subgroup.center), ("коммутант", ``commutator)]
+
+/-- The genitive plural after «пересечение». A count ($n$ or a numeral) introduces
+a family of that many subgroups of the kind, existentially and with repetitions
+allowed. «Всех» takes every subgroup of the kind. -/
+private def intersection : P Value := do
+  let w ← peek
+  let count ← if w.startsWith "$" then do
+      let r ← resolve (← symbol)
+      unless r.sort == .number do throwError "{r.name} does not count anything"
+      pure (some r.name)
+    else if w.toNat?.isSome then some <$> pop
+    else pure none
+  let all ← if count.isSome then pure none else some <$> inflect "adj" .gen
+  if let some det := all then
+    unless det.lemma == "весь" do throwError "expected a count or «всех» after the intersection"
+  let np ← nounPhrase .gen
+  checkNumber np .gen .pl
+  if let some det := all then agreement np .gen det .gen
+  let owner ← if ← groupFollows .gen then groupArgument .gen else resolve (← ambient)
+  let g := owner.id
+  let some count := count | do
+    let x := mkIdent `_member
+    let kind ← conjunction (← subgroupKind np owner.name x)
+    return .subgroup owner.name (← `(sInf {$x:ident : Subgroup $g | $kind}))
+  let i := mkIdent `_i
+  let family ← stored true do
+    let s ← bindRef s!"_family{(← get).refs.size}" (.family count owner.name)
+    let kinds ← subgroupKind np owner.name (← `($(s.id) $i))
+    let facts ← if kinds.isEmpty then pure [] else pure [← `(∀ $i:ident, $(← conjunction kinds))]
+    return (s, facts)
+  return .subgroup owner.name (← `(⨅ $i:ident, $(family.id) $i))
+
+/-- A subgroup named by a letter, by a functional noun with its group, or as an intersection. -/
+private def subgroupTerm (c : Case) : P Value := do
+  if (← peek).startsWith "$" then return valueOf (← resolve (← symbol))
+  let np ← nounPhrase c
+  bareHead np np.head
+  checkNumber np c .sg
+  if let some f := functions.lookup np.head then
+    let g ← groupArgument .gen
+    return .subgroup g.name (← `($(mkIdent f) $(g.id)))
+  if np.head == "пересечение" then return ← intersection
+  throwError "«{np.head}» does not name a subgroup"
+
+/-- A clause: a formula, or «X совпадает с Y» between two subgroups of one group. -/
+private def clause : P Term := do
+  let w ← peek
+  if w.startsWith "$" && !letter ((w.drop 1).dropEnd 1).toString then return ← comparison
+  let base := (← get).refs.size
+  let lhs ← subgroupTerm .nom
+  expectWords ["совпадает", "с"]
+  let rhs ← subgroupTerm .instr
+  let (a, l) ← asSubgroup lhs
+  let (b, r) ← asSubgroup rhs
+  commonAmbient a b
+  closeClause base (← `($l = $r))
+
+/-- «Существует ли N [такой, что S]»: the noun phrase binds the letter, and the
+agreeing «такой» adds the clause to its restrictions. -/
 private def existence : P Term := do
   let plural ← accept "существуют"
   unless plural do expect "существует"
@@ -502,7 +696,41 @@ private def existence : P Term := do
   let np ← nounPhrase .nom
   checkNumber np .nom (if plural then .pl else .sg)
   let (_, facts) ← introduce np .nom [← subjectName]
+  let mut facts := facts
+  if let some such ← reading? (← peek) "adj" .nom then
+    if such.lemma == "такой" then
+      discard pop
+      agreement np .nom such .nom
+      expectWords [",", "что"]
+      facts := facts ++ [← clause]
   quantify true (← get).refs (← conjunction facts)
+
+/-- «Множество» with a genitive plural: the class of the groups so described. -/
+private def classOf : P Term := do
+  let members ← nounPhrase .gen
+  checkNumber members .gen .pl
+  unless members.head == "группа" do throwError "expected a set of groups"
+  let base := (← get).refs.size
+  let (_, facts) ← introduce members .gen ["_member"]
+  let [r] := ((← get).refs.extract base).toList | throwError "a set of groups has one parameter"
+  modify fun c => { c with refs := c.refs.extract 0 base }
+  let g := r.id
+  `(fun ($g : Type) [Group $g] => $(← conjunction facts))
+
+/-- «Является ли S P-ым»: the instrumental predicate agrees with the subject. -/
+private def predicateQuestion : P Term := do
+  expectWords ["является", "ли"]
+  let subject ← nounPhrase .nom
+  bareHead subject "множество"
+  checkNumber subject .nom .sg
+  let cls ← classOf
+  let (mods, cells) ← adjectives .instr
+  if mods.isEmpty then throwError "expected an instrumental predicate, found «{← peek}»"
+  agreement subject .nom ⟨String.intercalate " " mods, "adj", cells⟩ .instr
+  conjunction (← mods.mapM fun
+    | "рекурсивно перечислимый" => `(ClassRE $cls)
+    | "рекурсивный" => `(ClassComputable $cls)
+    | mod => throwError "«{mod}» does not describe a set of groups")
 
 private def action : P Term := do
   let det ← inflect "adj" .nom
@@ -560,6 +788,10 @@ private def sentence : P Term := do
   let (q, stop) ← match ← peek with
     | "существует" | "существуют" => pure (← existence, "?")
     | "пусть" => pure (← supposition, "?")
+    | "является" => pure (← predicateQuestion, "?")
+    | "верно" =>
+      expectWords ["верно", "ли", ",", "что"]
+      pure (← clause, "?")
     | _ => pure (← action, ".")
   expect stop
   unless (← get).words.isEmpty do throwError "trailing Russian text at «{← peek}»"
@@ -587,12 +819,13 @@ private def entries (text : String) : List (String × String) := Id.run do
 
 private def transcription := include_str "../../texts/kourovka_sharp_ru.och"
 
-/-- Read the requested prefix of the transcription. The remaining entries
-introduce further group-theoretic vocabulary. -/
-elab "русские_задачи " "первые " count:num : command => do
+/-- Read every entry of the transcription. The stated count is checked against
+the file, so an added or lost entry is an error here. -/
+elab "русские_задачи " "всего " count:num : command => do
   let rows := entries transcription
-  if rows.length < count.getNat then throwError "too few entries in the transcription"
-  for (name, source) in rows.take count.getNat do
+  unless rows.length == count.getNat do
+    throwError "the transcription has {rows.length} entries, not {count.getNat}"
+  for (name, source) in rows do
     declareQuestion (mkIdent (.mkSimple name)) source
 
 /-- A minimal edit of an attested input goes back through the same command
@@ -603,13 +836,11 @@ elab "русский_вариант " name:ident " из " original:ident " за�
   let [l, r] := source.splitOn before.getString | throwError "edit must have exactly one site"
   declareQuestion name (l ++ after.getString ++ r)
 
-русские_задачи первые 7
+русские_задачи всего 9
 
 русский_вариант «СредиНормальных» из «Задача_11_115» заменив "максимальной" на "максимальной нормальной"
 русский_вариант «БезНечётности» из «Задача_16_63» заменив " нечётного порядка" на ""
 русский_вариант «Абелевы» из «Задача_16_78» заменив "неабелевы" на "абелевы"
-
-universe u v
 
 theorem «действие_iff» : «Задача_5_39».{u} ↔ «Коуровка_5_39».{u} := Iff.rfl
 theorem «следствие_iff» : «Следствие_5_39».{u} ↔ «Коуровка_5_39_разрешимая».{u} := Iff.rfl
@@ -651,6 +882,87 @@ theorem «абелевы_iff» : «Абелевы».{u,v} ↔ ∃ (G : Type u) (
 theorem «абелевы» : «Абелевы».{0,0} :=
   ⟨C₃, inferInstance, «Коуровка_16_78_false_without_nonabelian»⟩
 
+/-! 17.39 and 17.124. The first reading coincides with the hand-written one term
+by term. In the second the Russian keeps «конечно представимых» as a condition
+on the presented group; the hand-written statement omits it, and the comparison
+is the proof that a group given by a code is finitely presented. -/
+
+theorem «системные_iff» : «Задача_17_39».{u} ↔ «Коуровка_17_39».{u} := Iff.rfl
+
+theorem presented_finitelyPresented (c : PresentationCode) :
+    Group.IsFinitelyPresented (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) := by
+  have : Finite (readWord c.1 '' {w | w ∈ c.2}) := ((List.finite_toSet c.2).image _).to_subtype
+  infer_instance
+
+theorem «перечислимость_iff» : «Задача_17_124» ↔ «Коуровка_17_124» := by
+  have h (c : PresentationCode) :
+      ((∀ w ∈ c.2, ∀ a ∈ w, a.1 < c.1) ∧
+        Group.IsFinitelyPresented (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) ∧
+        IsMetabelian (PresentedGroup (readWord c.1 '' {w | w ∈ c.2}))) ↔
+      ((∀ w ∈ c.2, ∀ a ∈ w, a.1 < c.1) ∧
+        Subgroup.derivedSeries (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) 2 = ⊥) :=
+    and_congr_right fun _ => and_iff_right (presented_finitelyPresented c)
+  exact ⟨fun hp => REPred.of_eq hp h, fun hq => REPred.of_eq hq fun c => (h c).symm⟩
+
+/-! One-word edits of the two sentences. -/
+
+русский_вариант «Некоторой» из «Задача_17_39» заменив "каждой" на "некоторой"
+русский_вариант «Нильпотентной» из «Задача_17_39» заменив "разрешимой" на "нильпотентной"
+русский_вариант «БезРазрешимости» из «Задача_17_39» заменив "конечной разрешимой" на "конечной"
+русский_вариант «ПростоЧисло» из «Задача_17_39» заменив "натуральное число" на "число"
+русский_вариант «ТриНормализатора» из «Задача_17_39» заменив "пересечением $n$" на "пересечением 3"
+русский_вариант «АбелевыхГрупп» из «Задача_17_124» заменив "метабелевых" на "абелевых"
+русский_вариант «Порождённых» из «Задача_17_124» заменив "представимых" на "порождённых"
+русский_вариант «Рекурсивным» из «Задача_17_124» заменив "рекурсивно перечислимым" на "рекурсивным"
+
+theorem «некоторой_iff» : «Некоторой».{u} ↔ ∃ n : ℕ, 0 < n ∧
+    ∃ (G : Type u) (_ : Group G), Finite G ∧ Group.IsSolvable G ∧
+      ∃ S : Fin n → Subgroup G, (∀ i, IsSystemNormalizer (S i)) ∧
+        (⨆ k, Subgroup.upperCentralSeries G k) = ⨅ i, S i := Iff.rfl
+
+/-- With «некоторой» the question is settled by the trivial group; with «каждой» it is open. -/
+theorem «некоторой» : «Некоторой».{u} := by
+  refine ⟨1, Nat.one_pos, PUnit, inferInstance, inferInstance, inferInstance,
+    fun _ => ⊤, fun _ => ⟨fun _ => ⊥, fun p => ?_, Subsingleton.elim _ _⟩, Subsingleton.elim _ _⟩
+  have h : p.val = 1 := by simpa using p.property.2
+  exact absurd h p.property.1.ne_one
+
+theorem «нильпотентной_iff» : «Нильпотентной».{u} ↔ ∃ n : ℕ, 0 < n ∧
+    ∀ (G : Type u) [Group G], Finite G → Group.IsNilpotent G →
+      ∃ S : Fin n → Subgroup G, (∀ i, IsSystemNormalizer (S i)) ∧
+        (⨆ k, Subgroup.upperCentralSeries G k) = ⨅ i, S i := Iff.rfl
+
+theorem «без_разрешимости_iff» : «БезРазрешимости».{u} ↔ ∃ n : ℕ, 0 < n ∧
+    ∀ (G : Type u) [Group G], Finite G →
+      ∃ S : Fin n → Subgroup G, (∀ i, IsSystemNormalizer (S i)) ∧
+        (⨆ k, Subgroup.upperCentralSeries G k) = ⨅ i, S i := Iff.rfl
+
+/-- Dropping an adjective strengthens the universal question. -/
+theorem «без_разрешимости_imp» (h : «БезРазрешимости».{u}) : «Задача_17_39».{u} :=
+  let ⟨n, hn, hall⟩ := h
+  ⟨n, hn, fun G _ hf _ => hall G hf⟩
+
+/-- The positivity comes from the word «натуральное» alone. -/
+theorem «просто_число_iff» : «ПростоЧисло».{u} ↔ ∃ n : ℕ, SystemBound.{u} n := Iff.rfl
+
+theorem «три_нормализатора_iff» : «ТриНормализатора».{u} ↔ ∃ n : ℕ, 0 < n ∧ SystemBound.{u} 3 :=
+  Iff.rfl
+
+theorem «абелевых_iff» : «АбелевыхГрупп» ↔ REPred fun c : PresentationCode =>
+    (∀ w ∈ c.2, ∀ a ∈ w, a.1 < c.1) ∧
+    Group.IsFinitelyPresented (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) ∧
+    IsMulCommutative (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) := Iff.rfl
+
+theorem «порождённых_iff» : «Порождённых» ↔ REPred fun c : PresentationCode =>
+    (∀ w ∈ c.2, ∀ a ∈ w, a.1 < c.1) ∧
+    Group.FG (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) ∧
+    Subgroup.derivedSeries (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) 2 = ⊥ := Iff.rfl
+
+theorem «рекурсивным_iff» : «Рекурсивным» ↔ ComputablePred fun c : PresentationCode =>
+    (∀ w ∈ c.2, ∀ a ∈ w, a.1 < c.1) ∧
+    Group.IsFinitelyPresented (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) ∧
+    Subgroup.derivedSeries (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) 2 = ⊥ := Iff.rfl
+
 /-! Independent inputs exercise head selection and combine the product and
 commutator frames with fresh letters and reversed factors. -/
 namespace Examples
@@ -669,6 +981,56 @@ example : «БезПодгрупп».{u} ↔ ∃ (G : Type u) (_ : Group G),
 русская_задача «Произведение» "Пусть $U$ и $V$ — подгруппы группы $K$ и $K=VU$. Верно ли, что $[U,V]<[K,V]$?"
 example : «Произведение».{u} ↔ ∀ (K : Type u) [Group K] (U V : Subgroup K),
     Factors V U → ⁅U, V⁆ < ⁅(⊤ : Subgroup K), V⁆ := Iff.rfl
+
+/-! Sentences outside the corpus recombine the rules of 17.39 and 17.124: other
+functional nouns and kinds of subgroups, «всех» in place of a count, a named
+group, a formula after «такая, что», and other classes and predicates. -/
+
+русская_задача «ЦентрИСиловские» "Существует ли натуральное число $n$ такое, что центр каждой конечной группы совпадает с пересечением $n$ силовских подгрупп этой группы?"
+example : «ЦентрИСиловские».{u} ↔ ∃ n : ℕ, 0 < n ∧ ∀ (G : Type u) [Group G], Finite G →
+    ∃ S : Fin n → Subgroup G, (∀ i, IsSylowSubgroup (S i)) ∧
+      Subgroup.center G = ⨅ i, S i := Iff.rfl
+
+русская_задача «ВсеНормализаторы» "Верно ли, что гиперцентр любой конечной разрешимой группы совпадает с пересечением всех системных нормализаторов этой группы?"
+example : «ВсеНормализаторы».{u} ↔ ∀ (G : Type u) [Group G], Finite G → Group.IsSolvable G →
+    (⨆ k, Subgroup.upperCentralSeries G k) = sInf {S : Subgroup G | IsSystemNormalizer S} :=
+  Iff.rfl
+
+русская_задача «КоммутантИЦентр» "Существует ли конечная нильпотентная группа $G$ такая, что коммутант группы $G$ совпадает с пересечением 2 собственных нормальных подгрупп?"
+example : «КоммутантИЦентр».{u} ↔ ∃ (G : Type u) (_ : Group G),
+    Finite G ∧ Group.IsNilpotent G ∧ ∃ S : Fin 2 → Subgroup G,
+      (∀ i, S i ≠ ⊤ ∧ (S i).Normal) ∧ commutator G = ⨅ i, S i := Iff.rfl
+
+русская_задача «ТакаяЧто» "Существует ли конечная группа $G$ такая, что $|\\operatorname{Aut}G|=|G|$?"
+example : «ТакаяЧто».{u} ↔ ∃ (G : Type u) (_ : Group G),
+    Finite G ∧ Nat.card (MulAut G) = Nat.card G := Iff.rfl
+
+русская_задача «РекурсивныеНильпотентные» "Является ли множество конечно порождённых нильпотентных групп без инволюций рекурсивным?"
+example : «РекурсивныеНильпотентные» ↔ ComputablePred fun c : PresentationCode =>
+    (∀ w ∈ c.2, ∀ a ∈ w, a.1 < c.1) ∧
+    Group.FG (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) ∧
+    Group.IsNilpotent (PresentedGroup (readWord c.1 '' {w | w ∈ c.2})) ∧
+    ∀ x : PresentedGroup (readWord c.1 '' {w | w ∈ c.2}), ¬ orderOf x = 2 := Iff.rfl
+
+/-- error: «такой» disagrees with «группа» -/
+#guard_msgs in
+русская_задача «ТакоеГруппа» "Существует ли конечная группа $G$ такое, что $|G|=|G|$?"
+
+/-- error: «этот» has no antecedent group -/
+#guard_msgs in
+русская_задача «БезАнтецедента» "Верно ли, что центр этой группы совпадает с пересечением 2 подгрупп этой группы?"
+
+/-- error: «рекурсивно перечислимый» disagrees with «множество» -/
+#guard_msgs in
+русская_задача «Несогласованное_сказуемое» "Является ли множество абелевых групп рекурсивно перечислимой?"
+
+/-- error: «нормализатор» needs its argument -/
+#guard_msgs in
+русская_задача «ПростоНормализаторы» "Верно ли, что центр каждой конечной группы совпадает с пересечением 2 нормализаторов этой группы?"
+
+/-- error: number disagreement on «нормализатор» -/
+#guard_msgs in
+русская_задача «ОдинНормализатор» "Верно ли, что центр каждой конечной группы совпадает с пересечением 2 системного нормализатора этой группы?"
 
 /-- error: modifiers disagree with «группа» -/
 #guard_msgs in
