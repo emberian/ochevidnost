@@ -226,7 +226,14 @@ def search (rung : Nat) (citations : Array (TSyntax `term) := #[]) :
           if p.hasExprMVar || p.hasSorry then throwErrorAt t "incomplete ochevidno citation"
           let (_, goal) ← (← getMainGoal).note (← mkFreshUserName `cited) p
           replaceMainGoal [goal]
-      runRungs rung
+      -- Simp preprocesses rewrite rules via mkAuxLemma. Its environment cache
+      -- is keyed by proposition, so a previous proof of the same proposition
+      -- can change the certificate that search receives. Build our certificates
+      -- from the selected rules, then return the caller's cache intact.
+      let cache := auxLemmasExt.getState (← getEnv)
+      modifyEnv fun env => auxLemmasExt.setState env {}
+      try runRungs rung
+      finally modifyEnv fun env => auxLemmasExt.setState env cache
     if result.isNone then saved.restore
     return result
   catch ex =>
