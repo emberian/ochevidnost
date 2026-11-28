@@ -54,7 +54,7 @@ pub enum TopItem {
         axioms: Vec<AxiomClause>,
         line: usize,
     },
-    /// Notion / operation definition in either passive (`<Instr> называется <Nom>`)
+    /// Notion / operation definition in either passive (`<Instr> называется <Nom>`, `<Nom> называется <Instr>`)
     /// or active (`[Если ..., то] называем/назовем ...`) Russian word order.
     NotionDef {
         label: Option<String>,
@@ -65,7 +65,7 @@ pub enum TopItem {
         sym_formula: Option<MathFormula>,
         line: usize,
     },
-    /// Adjectival property definition (`[KF-I.17.11]` `Подмножества ..., отличные от ..., называются собственными`).
+    /// Adjectival property definition (`[KF-I.17.8, 11]`).
     AdjPropertyDef {
         label: Option<String>,
         subject_nom: NounPhrase,
@@ -112,7 +112,7 @@ pub struct AxiomClause {
     pub russian_name: Option<NounPhrase>,
 }
 
-/// Grammatical Noun Phrase with resolved `(CaseMask, NumMask, GenderMask)` agreement.
+/// Grammatical Noun Phrase with resolved 36-cell `Agr` agreement.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NounPhrase {
     pub determiner: Option<String>,
@@ -130,9 +130,9 @@ pub struct NounPhrase {
 }
 
 impl NounPhrase {
-    /// Canonical Russian phrase key (`adjectives + head_lemma`), used to index
-    /// multi-word mathematical concepts like `метрическое пространство` or
-    /// `симметрическая разность`.
+    /// Canonical Russian phrase key (`adjectives + head_lemma [+ gen_complements]`),
+    /// used to index multi-word mathematical concepts (`метрический пространство`,
+    /// `пространство изолированный точка`, `симметрический разность`).
     pub fn concept_key(&self) -> String {
         let base = if self.adjectives.is_empty() {
             self.head_lemma.clone()
@@ -181,6 +181,22 @@ pub enum PrepOrCaseArg {
     BareCase {
         np: NounPhrase,
     },
+    NegGenitive {
+        np: NounPhrase,
+    },
+    /// `хотя бы одному из множеств $A$ и $B$` (or `множеств $A_\alpha$`)
+    AtLeastOneOf {
+        sets: Vec<MathExpr>,
+    },
+    /// `как $A$, так и $B$`
+    BothOf {
+        first: MathExpr,
+        second: MathExpr,
+    },
+    /// `каждому из множеств $A_\alpha$`
+    EachOf {
+        family: MathExpr,
+    },
     ForVarsIn {
         vars: Vec<String>,
         carrier: String,
@@ -211,7 +227,7 @@ pub enum GoalKind {
 pub enum Statement {
     Math(MathFormula),
     MathList(Vec<MathFormula>),
-    /// `<NP:nom> [с <NP:instr>] образует <NP:acc>` (e.g. p. 55 Ex. 2 `Множество ℝ с расстоянием ρ(x,y) = |x-y| образует метрическое пространство ℝ^1`)
+    /// `<NP:nom> [с <NP:instr>] образует <NP:acc>`
     FormsStructure {
         carrier_np: NounPhrase,
         with_op: Option<(NounPhrase, MathFormula)>,
@@ -226,7 +242,7 @@ pub enum Statement {
         dative_obj: Option<NounPhrase>,
         prep_args: Vec<PrepPhrase>,
     },
-    /// `В <Loc> выполнена <NP:nom>` (e.g. p. 55 `в ℝ^n выполнена аксиома треугольника`)
+    /// `В <Loc> выполнена <NP:nom>`
     HoldsIn {
         locus: MathExpr,
         property_np: NounPhrase,

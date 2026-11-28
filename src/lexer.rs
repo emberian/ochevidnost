@@ -114,6 +114,20 @@ pub enum MathExpr {
         upper: Box<MathExpr>,
         body: Box<MathExpr>,
     },
+    MaxRange {
+        var: String,
+        lower: Box<MathExpr>,
+        upper: Box<MathExpr>,
+        body: Box<MathExpr>,
+    },
+    IndexedUnion {
+        var: String,
+        body: Box<MathExpr>,
+    },
+    IndexedInter {
+        var: String,
+        body: Box<MathExpr>,
+    },
     Cases(Vec<(MathExpr, Option<MathFormula>)>),
     SetComp {
         var: String,
@@ -135,7 +149,7 @@ pub enum MathFormula {
 
 impl MathExpr {
     /// Collect free identifier names occurring in term position (excluding
-    /// summation/comprehension bound indices and function names in `App` if excluded).
+    /// summation/comprehension/indexed-family bound indices).
     pub fn collect_vars(&self, out: &mut Vec<String>) {
         match self {
             MathExpr::Ident(s) => {
@@ -173,9 +187,24 @@ impl MathExpr {
                 lower,
                 upper,
                 body,
+            }
+            | MathExpr::MaxRange {
+                var,
+                lower,
+                upper,
+                body,
             } => {
                 lower.collect_vars(out);
                 upper.collect_vars(out);
+                let mut inner = Vec::new();
+                body.collect_vars(&mut inner);
+                for v in inner {
+                    if &v != var && !out.contains(&v) {
+                        out.push(v);
+                    }
+                }
+            }
+            MathExpr::IndexedUnion { var, body } | MathExpr::IndexedInter { var, body } => {
                 let mut inner = Vec::new();
                 body.collect_vars(&mut inner);
                 for v in inner {
@@ -252,14 +281,12 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, String> {
             i += 1;
             continue;
         }
-        // `#` line comment
         if c == '#' {
             while i < chars.len() && chars[i] != '\n' {
                 i += 1;
             }
             continue;
         }
-        // Inline math `$...$`
         if c == '$' {
             let start_line = line;
             i += 1;
@@ -274,7 +301,7 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, String> {
             if i >= chars.len() {
                 return Err(format!("line {start_line}: unclosed `$` math span"));
             }
-            i += 1; // closing `$`
+            i += 1;
             let parsed = parse_math_span(&raw)
                 .map_err(|e| format!("line {start_line}: in math `${raw}$`: {e}"))?;
             tokens.push(Token::Math {
@@ -308,24 +335,38 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, String> {
             }
             continue;
         }
-        // Abbreviations `т. е.` -> normalized words `т_е`
-        if (c == 'т' || c == 'Т')
-            && i + 4 < chars.len()
-            && chars[i + 1] == '.'
-            && chars[i + 2].is_whitespace()
-            && chars[i + 3] == 'е'
-            && chars[i + 4] == '.'
-        {
-            tokens.push(Token::Word {
-                surface: "т. е.".to_string(),
-                norm: "т.е.".to_string(),
-                line,
-            });
-            i += 5;
-            continue;
+        // Abbreviations `т. е.` (with or without space) -> normalized `т.е.`
+        if c == 'т' || c == 'Т' {
+            if i + 4 < chars.len()
+                && chars[i + 1] == '.'
+                && chars[i + 2].is_whitespace()
+                && chars[i + 3] == 'е'
+                && chars[i + 4] == '.'
+            {
+                tokens.push(Token::Word {
+                    surface: "т. е.".to_string(),
+                    norm: "т.е.".to_string(),
+                    line,
+                });
+                i += 5;
+                continue;
+            }
+            if i + 3 < chars.len()
+                && chars[i + 1] == '.'
+                && chars[i + 2] == 'е'
+                && chars[i + 3] == '.'
+            {
+                tokens.push(Token::Word {
+                    surface: "т.е.".to_string(),
+                    norm: "т.е.".to_string(),
+                    line,
+                });
+                i += 4;
+                continue;
+            }
         }
-        // Enumerated item marker `1)`, `2)`, `3)`
-        if c.is_ascii_digit() {
+        // Enumerated item marker `1)`, `2)`, `3)` (only when NOT preceded by `(` as in `(1)`)
+        if c.is_ascii_digit() && !matches!(tokens.last(), Some(Token::LParen(_))) {
             let mut j = i;
             let mut val: u32 = 0;
             while j < chars.len() && chars[j].is_ascii_digit() {
@@ -382,7 +423,6 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, String> {
             }
             _ => {}
         }
-        // Word (Cyrillic / Latin / digits / acute accent / internal hyphen like `n-мерным` or `Коши-Буняковского`)
         if c.is_alphanumeric() {
             let mut surf = String::new();
             while i < chars.len() {
@@ -394,13 +434,13 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, String> {
                     && i + 1 < chars.len()
                     && chars[i + 1].is_alphanumeric()
                 {
-                    surf.push('-');
+                    surf.push(ch);
                     i += 1;
                 } else {
                     break;
                 }
             }
-            let norm = crate::morph::normalize_ru(&surf);
+            let norm = crate::morph::normalize_ru(&surf).replace('–', "-");
             tokens.push(Token::Word {
                 surface: surf,
                 norm,
@@ -439,7 +479,11 @@ enum MTok {
     Caret,
     Underscore,
     Sqrt,
+    Frac,
     Sum,
+    Max,
+    BigUnion,
+    BigInter,
     Cases,
     EmptySet,
     RealSym,
@@ -483,29 +527,67 @@ fn lex_math(s: &str) -> Result<Vec<MTok>, String> {
                 "rho" => out.push(MTok::Ident("ρ".to_string())),
                 "alpha" => out.push(MTok::Ident("α".to_string())),
                 "beta" => out.push(MTok::Ident("β".to_string())),
+                "gamma" => out.push(MTok::Ident("γ".to_string())),
+                "delta" => out.push(MTok::Ident("δ".to_string())),
                 "varepsilon" | "epsilon" => out.push(MTok::Ident("ε".to_string())),
+                "lambda" => out.push(MTok::Ident("λ".to_string())),
+                "mu" => out.push(MTok::Ident("μ".to_string())),
+                "nu" => out.push(MTok::Ident("ν".to_string())),
+                "pi" => out.push(MTok::Ident("π".to_string())),
+                "sigma" => out.push(MTok::Ident("σ".to_string())),
+                "tau" => out.push(MTok::Ident("τ".to_string())),
+                "varphi" | "phi" => out.push(MTok::Ident("φ".to_string())),
+                "psi" => out.push(MTok::Ident("ψ".to_string())),
+                "omega" => out.push(MTok::Ident("ω".to_string())),
+                "infty" => out.push(MTok::Ident("∞".to_string())),
                 "varnothing" | "emptyset" => out.push(MTok::EmptySet),
                 "mathbb" => {
-                    if i + 2 < cs.len() && cs[i] == '{' && cs[i + 1] == 'R' && cs[i + 2] == '}' {
+                    if i + 2 < cs.len() && cs[i] == '{' && cs[i + 2] == '}' {
+                        let letter = cs[i + 1];
                         i += 3;
-                        out.push(MTok::RealSym);
+                        match letter {
+                            'R' => out.push(MTok::RealSym),
+                            'N' => out.push(MTok::Ident("ℕ".to_string())),
+                            'Z' => out.push(MTok::Ident("ℤ".to_string())),
+                            'Q' => out.push(MTok::Ident("ℚ".to_string())),
+                            'C' => out.push(MTok::Ident("ℂ".to_string())),
+                            _ => return Err(format!("unsupported \\mathbb{{{letter}}}")),
+                        }
                     } else {
                         return Err("unsupported \\mathbb{...}".to_string());
                     }
                 }
                 "sqrt" => out.push(MTok::Sqrt),
+                "frac" => out.push(MTok::Frac),
                 "sum" => out.push(MTok::Sum),
+                "max" | "sup" => out.push(MTok::Max),
+                "bigcup" => out.push(MTok::BigUnion),
+                "bigcap" => out.push(MTok::BigInter),
                 "cases" => out.push(MTok::Cases),
                 "cup" => out.push(MTok::Union),
                 "cap" => out.push(MTok::Inter),
                 "setminus" | "\\" => out.push(MTok::Setminus),
                 "triangle" | "Delta" => out.push(MTok::Triangle),
+                "not" => {
+                    while i < cs.len() && cs[i].is_whitespace() {
+                        i += 1;
+                    }
+                    if i + 2 < cs.len() && cs[i] == '\\' && cs[i + 1] == 'n' && cs[i + 2] == 'i' {
+                        i += 3;
+                        out.push(MTok::Rel(RelOp::NotNi));
+                    } else if i + 2 < cs.len() && cs[i] == '\\' && cs[i + 1] == 'i' && cs[i + 2] == 'n' {
+                        i += 3;
+                        out.push(MTok::Rel(RelOp::NotMem));
+                    } else {
+                        out.push(MTok::Not);
+                    }
+                }
                 "in" => out.push(MTok::Rel(RelOp::Mem)),
                 "notin" => out.push(MTok::Rel(RelOp::NotMem)),
                 "ni" => out.push(MTok::Rel(RelOp::Ni)),
                 "notni" => out.push(MTok::Rel(RelOp::NotNi)),
-                "subset" => out.push(MTok::Rel(RelOp::Subset)),
-                "subseteq" => out.push(MTok::Rel(RelOp::Subset)),
+                "subset" | "subseteq" => out.push(MTok::Rel(RelOp::Subset)),
+                "subsetneq" | "varsubsetneq" => out.push(MTok::Rel(RelOp::ProperSubset)),
                 "supset" | "supseteq" => out.push(MTok::Rel(RelOp::Supset)),
                 "le" | "leq" | "leqslant" => out.push(MTok::Rel(RelOp::Le)),
                 "ge" | "geq" | "geqslant" => out.push(MTok::Rel(RelOp::Ge)),
@@ -577,10 +659,15 @@ fn lex_math(s: &str) -> Result<Vec<MTok>, String> {
             '_' => out.push(MTok::Underscore),
             '√' => out.push(MTok::Sqrt),
             '∑' => out.push(MTok::Sum),
+            '⋃' => out.push(MTok::BigUnion),
+            '⋂' => out.push(MTok::BigInter),
             '∅' => out.push(MTok::EmptySet),
+            '∞' => out.push(MTok::Ident("∞".to_string())),
             'ℝ' => out.push(MTok::RealSym),
+            'ℕ' | 'ℤ' | 'ℚ' | 'ℂ' => out.push(MTok::Ident(c.to_string())),
             '∪' => out.push(MTok::Union),
             '∩' => out.push(MTok::Inter),
+            '∖' => out.push(MTok::Setminus),
             '△' | '∆' => out.push(MTok::Triangle),
             '→' => out.push(MTok::Arrow),
             '↔' | '⇔' => out.push(MTok::Iff),
@@ -623,6 +710,8 @@ fn lex_math(s: &str) -> Result<Vec<MTok>, String> {
                     out.push(MTok::And);
                 } else if id == "или" {
                     out.push(MTok::Or);
+                } else if id == "max" || id == "sup" {
+                    out.push(MTok::Max);
                 } else {
                     out.push(MTok::Ident(id));
                 }
@@ -643,6 +732,10 @@ struct MParser {
 impl MParser {
     fn peek(&self) -> Option<&MTok> {
         self.toks.get(self.pos)
+    }
+
+    fn peek_at(&self, offset: usize) -> Option<&MTok> {
+        self.toks.get(self.pos + offset)
     }
 
     fn next(&mut self) -> Option<MTok> {
@@ -671,7 +764,6 @@ impl MParser {
     }
 
     fn parse_span(&mut self) -> Result<MathNode, String> {
-        // Check if this span is a comma/semicolon-separated list of formulas or expressions
         let save = self.pos;
         if let Ok(f1) = self.parse_formula() {
             if self.pos == self.toks.len() {
@@ -849,9 +941,45 @@ impl MParser {
         Ok(cur)
     }
 
+    /// Parse the body of a `\sum` or `\max`: consumes multiplicative products
+    /// (`\sum_{k=1}^n a_k * b_k` -> `∑ k, a_k * b_k`) while stopping before
+    /// additive `+`/`-` OR a product with another big operator (`\sum ... * \sum ...`).
+    fn parse_bigop_body(&mut self) -> Result<MathExpr, String> {
+        let mut cur = self.parse_unary()?;
+        loop {
+            let op = match self.peek() {
+                Some(MTok::Star) => BinOp::Mul,
+                Some(MTok::Slash) => BinOp::Div,
+                _ => break,
+            };
+            if matches!(
+                self.peek_at(1),
+                Some(MTok::Sum | MTok::Max | MTok::BigUnion | MTok::BigInter)
+            ) {
+                break;
+            }
+            self.next();
+            let rhs = self.parse_unary()?;
+            cur = MathExpr::Bin(op, Box::new(cur), Box::new(rhs));
+        }
+        Ok(cur)
+    }
+
+    fn parse_braced_expr(&mut self) -> Result<MathExpr, String> {
+        self.expect(&MTok::LBrace)?;
+        let e = self.parse_expr()?;
+        self.expect(&MTok::RBrace)?;
+        Ok(e)
+    }
+
     fn parse_unary(&mut self) -> Result<MathExpr, String> {
         if self.eat(&MTok::Minus) {
             return Ok(MathExpr::Neg(Box::new(self.parse_unary()?)));
+        }
+        if self.eat(&MTok::Frac) {
+            let num = self.parse_braced_expr()?;
+            let den = self.parse_braced_expr()?;
+            return Ok(MathExpr::Bin(BinOp::Div, Box::new(num), Box::new(den)));
         }
         if self.eat(&MTok::Sqrt) {
             let arg = if self.eat(&MTok::LBrace) {
@@ -865,7 +993,18 @@ impl MParser {
             } else {
                 self.parse_postfix()?
             };
-            return Ok(MathExpr::Sqrt(Box::new(arg)));
+            let sq = MathExpr::Sqrt(Box::new(arg));
+            if self.eat(&MTok::Caret) {
+                let exp = if self.eat(&MTok::LBrace) {
+                    let e = self.parse_expr()?;
+                    self.expect(&MTok::RBrace)?;
+                    e
+                } else {
+                    self.parse_atom()?
+                };
+                return Ok(MathExpr::Bin(BinOp::Pow, Box::new(sq), Box::new(exp)));
+            }
+            return Ok(sq);
         }
         if self.eat(&MTok::Sum) {
             self.expect(&MTok::Underscore)?;
@@ -884,13 +1023,70 @@ impl MParser {
             } else {
                 self.parse_atom()?
             };
-            let body = self.parse_unary()?;
+            let body = self.parse_bigop_body()?;
             return Ok(MathExpr::Sum {
                 var,
                 lower: Box::new(lower),
                 upper: Box::new(upper),
                 body: Box::new(body),
             });
+        }
+        // `\max_{1 \leqslant k \leqslant n} |x_k - y_k|` (Kolmogorov-Fomin p. 56 Ex. 5 `ℝ_∞^n`)
+        if self.eat(&MTok::Max) {
+            self.expect(&MTok::Underscore)?;
+            self.expect(&MTok::LBrace)?;
+            let lower = self.parse_expr()?;
+            self.expect(&MTok::Rel(RelOp::Le))?;
+            let Some(MTok::Ident(var)) = self.next() else {
+                return Err("expected index variable in \\max_{1 <= k <= n}".to_string());
+            };
+            self.expect(&MTok::Rel(RelOp::Le))?;
+            let upper = self.parse_expr()?;
+            self.expect(&MTok::RBrace)?;
+            let body = self.parse_bigop_body()?;
+            return Ok(MathExpr::MaxRange {
+                var,
+                lower: Box::new(lower),
+                upper: Box::new(upper),
+                body: Box::new(body),
+            });
+        }
+        // `\bigcup_{\alpha} A_{\alpha}` / `\bigcap_{\alpha} A_{\alpha}` (Kolmogorov-Fomin p. 18)
+        let is_union = if self.eat(&MTok::BigUnion) {
+            Some(true)
+        } else if self.eat(&MTok::BigInter) {
+            Some(false)
+        } else {
+            None
+        };
+        if let Some(union_flag) = is_union {
+            self.expect(&MTok::Underscore)?;
+            let var = if self.eat(&MTok::LBrace) {
+                let Some(MTok::Ident(v)) = self.next() else {
+                    return Err("expected index variable in indexed union/intersection".to_string());
+                };
+                if self.eat(&MTok::Rel(RelOp::Mem)) {
+                    let _ = self.parse_expr()?;
+                }
+                self.expect(&MTok::RBrace)?;
+                v
+            } else if let Some(MTok::Ident(v)) = self.next() {
+                v
+            } else {
+                return Err("expected index variable after _".to_string());
+            };
+            let body = self.parse_unary()?;
+            return if union_flag {
+                Ok(MathExpr::IndexedUnion {
+                    var,
+                    body: Box::new(body),
+                })
+            } else {
+                Ok(MathExpr::IndexedInter {
+                    var,
+                    body: Box::new(body),
+                })
+            };
         }
         if self.eat(&MTok::Cases) {
             self.expect(&MTok::LBrace)?;
@@ -928,9 +1124,26 @@ impl MParser {
                 self.parse_atom()?
             };
             if let MathExpr::RealLine = base {
+                // Support `\mathbb{R}^n_1` as well as `\mathbb{R}_1^n`:
+                let metric_tag = if self.eat(&MTok::Underscore) {
+                    let sub = if self.eat(&MTok::LBrace) {
+                        let s = self.parse_expr()?;
+                        self.expect(&MTok::RBrace)?;
+                        s
+                    } else {
+                        self.parse_atom()?
+                    };
+                    Some(match sub {
+                        MathExpr::Number(k) => k.to_string(),
+                        MathExpr::Ident(s) => s,
+                        other => format!("{other:?}"),
+                    })
+                } else {
+                    None
+                };
                 return Ok(MathExpr::RealSpace {
                     dim: Box::new(exp),
-                    metric_tag: None,
+                    metric_tag,
                 });
             }
             Ok(MathExpr::Bin(BinOp::Pow, Box::new(base), Box::new(exp)))
@@ -1045,7 +1258,6 @@ impl MParser {
                 }
             }
             Some(MTok::LBrace) => {
-                // Set comprehension `{ x ∈ X | P }` or `{ x | P }`
                 let Some(MTok::Ident(var)) = self.next() else {
                     return Err("expected bound variable in set comprehension".to_string());
                 };
@@ -1080,7 +1292,6 @@ mod tests {
 
     #[test]
     fn parse_kf_page54_and_page55_formulas() {
-        // Tuple `(X, ρ)`
         let n1 = parse_math_span("(X, \\rho)").unwrap();
         assert_eq!(
             n1,
@@ -1090,11 +1301,9 @@ mod tests {
             ]))
         );
 
-        // Triangle inequality `ρ(x, z) ⩽ ρ(x, y) + ρ(y, z)`
         let n2 = parse_math_span("ρ(x, z) ⩽ ρ(x, y) + ρ(y, z)").unwrap();
         assert!(matches!(n2, MathNode::Formula(MathFormula::Rel(RelOp::Le, _, _))));
 
-        // Euclidean distance on p. 55 eq. (1): `\rho(x, y) = \sqrt{\sum_{k=1}^{n} (y_k - x_k)^2}`
         let n3 = parse_math_span("\\rho(x, y) = \\sqrt{\\sum_{k=1}^{n} (y_k - x_k)^2}").unwrap();
         if let MathNode::Formula(MathFormula::Rel(RelOp::Eq, _, MathExpr::Sqrt(inner))) = n3 {
             assert!(matches!(*inner, MathExpr::Sum { .. }));
@@ -1102,15 +1311,30 @@ mod tests {
             panic!("expected Euclidean sum under sqrt");
         }
 
-        // Discrete metric piecewise cases on p. 55:
-        let n4 = parse_math_span("\\rho(x, y) = \\cases{ 0, если x = y ; 1, если x \\neq y }").unwrap();
+        // Cauchy-Bunyakovsky & Lagrange double sum scoping (`Astra` §6 row 4!):
+        let cb = parse_math_span("(\\sum_{k=1}^{n} a_k * b_k)^2 \\leqslant \\sum_{k=1}^{n} a_k^2 * \\sum_{k=1}^{n} b_k^2").unwrap();
+        if let MathNode::Formula(MathFormula::Rel(RelOp::Le, lhs, MathExpr::Bin(BinOp::Mul, s1, s2))) = cb {
+            let mut fvs = Vec::new();
+            lhs.collect_vars(&mut fvs);
+            s1.collect_vars(&mut fvs);
+            s2.collect_vars(&mut fvs);
+            assert!(!fvs.contains(&"k".to_string()), "bound index k leaked: {fvs:?}");
+        } else {
+            panic!("expected product of two sums on RHS");
+        }
+
+        // Chebyshev max metric on p. 56 Ex. 5 (`\rho_\infty(x, y) = \max_{1 \leqslant k \leqslant n} |x_k - y_k|`):
+        let cheb = parse_math_span("\\rho_\\infty(x, y) = \\max_{1 \\leqslant k \\leqslant n} |x_k - y_k|").unwrap();
         assert!(matches!(
-            n4,
-            MathNode::Formula(MathFormula::Rel(RelOp::Eq, _, MathExpr::Cases(_)))
+            cheb,
+            MathNode::Formula(MathFormula::Rel(RelOp::Eq, _, MathExpr::MaxRange { .. }))
         ));
 
-        // Set distributivity on p. 18 eq. (1): `(A \cup B) \cap C = (A \cap C) \cup (B \cap C)`
-        let n5 = parse_math_span("(A \\cup B) \\cap C = (A \\cap C) \\cup (B \\cap C)").unwrap();
-        assert!(matches!(n5, MathNode::Formula(MathFormula::Rel(RelOp::Eq, _, _))));
+        // Indexed union on p. 18:
+        let iun = parse_math_span("B = \\bigcup_{\\alpha} A_{\\alpha}").unwrap();
+        assert!(matches!(
+            iun,
+            MathNode::Formula(MathFormula::Rel(RelOp::Eq, _, MathExpr::IndexedUnion { .. }))
+        ));
     }
 }

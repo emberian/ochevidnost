@@ -1,6 +1,6 @@
-//! Parser for Controlled Mathematical Russian (`.och`), performing
-//! `(CaseMask, NumMask, GenderMask)` agreement unification, dynamic lexicon
-//! updates on definitions, and explicit participial-attachment ambiguity checks.
+//! Parser for Controlled Mathematical Russian (`.och`), performing exact 36-cell
+//! agreement unification (`Agr`), paucal/cardinal numeral government, dynamic
+//! lexicon updates on definitions, and explicit participial-attachment ambiguity checks.
 
 use crate::ast::*;
 use crate::lexer::{tokenize, MathExpr, MathFormula, MathNode, RelOp, Token};
@@ -142,7 +142,6 @@ impl Parser {
 
     fn parse_top_item(&mut self) -> Result<TopItem, String> {
         let line = self.cur_line();
-        // Prose block: `Проза. ... Конец прозы.` or `Замечание. ... Конец замечания.`
         if self.eat_word("проза") || self.eat_word("замечание") {
             self.expect_dot()?;
             let mut words = Vec::new();
@@ -181,23 +180,28 @@ impl Parser {
             });
         }
 
-        // `Определение [Label].`
         if self.eat_word("определение") {
             let label = self.parse_optional_label();
             self.expect_dot()?;
             return self.parse_definition_body(label, line);
         }
 
-        // Propositions: `Теорема`, `Лемма`, `Предложение`, `Следствие`, `Пример`, `Упражнение`
         let prop_kind = match self.peek_norm() {
             Some("теорема") => Some(PropKind::Theorem),
             Some("лемма") => Some(PropKind::Lemma),
-            Some("предложение" | "утверждение") if matches!(self.tokens.get(self.pos + 1), Some(Token::Dot(_)) | Some(Token::Word { .. })) && !matches!(self.tokens.get(self.pos + 1), Some(Token::QuoteOpen(_))) => {
+            Some("предложение" | "утверждение")
+                if matches!(
+                    self.tokens.get(self.pos + 1),
+                    Some(Token::Dot(_)) | Some(Token::Word { .. })
+                ) && !matches!(self.tokens.get(self.pos + 1), Some(Token::QuoteOpen(_))) =>
+            {
                 Some(PropKind::Proposition)
             }
             Some("следствие") => Some(PropKind::Corollary),
             Some("пример") => Some(PropKind::Example),
-            Some("упражнение") => Some(PropKind::Exercise),
+            Some("упражнение" | "задача" | "вопрос" | "проблема" | "гипотеза") => {
+                Some(PropKind::Exercise)
+            }
             _ => None,
         };
         if let Some(kind) = prop_kind {
@@ -207,11 +211,10 @@ impl Parser {
             return self.parse_proposition(kind, label, line);
         }
 
-        // `Утверждение «...» символически записывается так: $...$.`
         if self.peek_norm() == Some("утверждение")
             && matches!(self.tokens.get(self.pos + 1), Some(Token::QuoteOpen(_)))
         {
-            self.pos += 2; // eat `Утверждение «`
+            self.pos += 2;
             let mut desc = Vec::new();
             while self.pos < self.tokens.len()
                 && !matches!(self.peek(), Some(Token::QuoteClose(_)))
@@ -243,7 +246,6 @@ impl Parser {
             });
         }
 
-        // `[Мы будем] обозначать его символом $∅$.`
         if self.peek_norm() == Some("мы")
             && self.peek_norm_at(1) == Some("будем")
             && self.peek_norm_at(2) == Some("обозначать")
@@ -269,9 +271,7 @@ impl Parser {
             });
         }
 
-        // Coercion convention `[S9]`: `В случаях, когда недоразумения исключены, мы будем зачастую обозначать <NP1:acc> тем же символом, что и [сам] <NP2:acc>.`
         if self.peek_norm() == Some("в") && self.peek_norm_at(1) == Some("случаях") {
-            // Consume pragmatic preamble up to `обозначать`
             while self.pos < self.tokens.len() && self.peek_norm() != Some("обозначать") {
                 self.pos += 1;
             }
@@ -296,14 +296,10 @@ impl Parser {
             });
         }
 
-        // Pre-typing convention (`[KF-I.17.3]` or `[S8]`):
-        // `Множества мы будем обозначать прописными буквами $A, B$.`
-        // `Само метрическое пространство, т. е. пару $(X, ρ)$, мы будем обозначать, как правило, одной буквой: $R = (X, ρ)$.`
         if self.looks_like_pretype_convention() {
             return self.parse_pretype_convention(line);
         }
 
-        // Unheaded definition (`Если ..., то мы называем ...` or `Назовем ...` or `Подмножества ..., отличные от ..., называются ...`)
         self.parse_definition_body(None, line)
     }
 
@@ -326,7 +322,6 @@ impl Parser {
 
     fn parse_pretype_convention(&mut self, line: usize) -> Result<TopItem, String> {
         let target_np = self.parse_np(CaseMask::ACC)?;
-        // Optional `, т. е. пару $(X, ρ)$,` apposition (checks Accusative agreement!)
         if self.eat_comma() && self.eat_word("т.е.") {
             let appos = self.parse_np(CaseMask::ACC)?;
             if !appos.agr.cases.contains(CaseMask::ACC) {
@@ -345,7 +340,6 @@ impl Parser {
             self.eat_word("правило");
             self.eat_comma();
         }
-        // Either `[прописными | малыми] буквами $A, B$` or `одной буквой: $R = (X, ρ)$`
         self.eat_word("прописными");
         self.eat_word("малыми");
         if self.eat_word("буквами") {
@@ -433,7 +427,7 @@ impl Parser {
             });
         }
 
-        // Case B: `Назовем <NP:instr> <NP:acc>.` (e.g. p. 18 `Назовем пересечением $C = A ∩ B$ множеств $A$ и $B$ множество, состоящее из...`, p. 19 `Назовем разностью ...`)
+        // Case B: `Назовем <NP:instr> <NP:acc>.`
         if self.eat_word("назовем") {
             let definiendum_instr = self.parse_np(CaseMask::INSTR)?;
             let definiens_acc = self.parse_np(CaseMask::ACC)?;
@@ -457,13 +451,25 @@ impl Parser {
             });
         }
 
-        // Parse initial NP (could be `INSTR` in `<Instr> называется ...` OR `NOM` in `<Nom>, ..., называются <Adj:instr>`!)
-        let first_np = self.parse_np(CaseMask::INSTR.union(CaseMask::NOM))?;
+        // Parse initial NP (either `INSTR` in OVS `<Instr> называется <Nom>` OR `NOM` in SVO `<Nom> [, ...,] называется <Adj:instr | NP:instr>`)!
+        let mut first_np = self.parse_np(CaseMask::INSTR.union(CaseMask::NOM))?;
+        let mut restrictions = Vec::new();
 
-        // Check if followed by `, отличные от ...` or `, не содержащее ...` -> `AdjPropertyDef`!
-        if first_np.agr.cases.contains(CaseMask::NOM) && self.eat_comma() {
-            let mut restrictions = Vec::new();
-            if self.eat_word("отличные") || self.eat_word("отличное") || self.eat_word("отличный") {
+        // Extract any `не содержащее ни одного элемента` participle already parsed onto `first_np`:
+        for ptcp in &first_np.participles {
+            if ptcp.negated && ptcp.ptcp_lemma == "содержащий" {
+                for comp in &ptcp.complements {
+                    if let PrepOrCaseArg::NegGenitive { np } = comp {
+                        restrictions.push(ModifierPred::NotContainingAny(np.head_lemma.clone()));
+                    }
+                }
+            }
+        }
+
+        // Optional post-comma adjectival restriction `, отличные от него самого и от $∅$,`
+        if self.eat_comma() {
+            if self.eat_word("отличные") || self.eat_word("отличное") || self.eat_word("отличный")
+            {
                 let mut exprs = Vec::new();
                 while self.eat_word("от") {
                     if self.eat_word("него") {
@@ -478,16 +484,20 @@ impl Parser {
                 }
                 restrictions.push(ModifierPred::DistinctFrom(exprs));
                 self.eat_comma();
-            } else if self.eat_word("не")
-                && (self.eat_word("содержащее") || self.eat_word("содержащего"))
-            {
-                self.eat_word("ни");
-                self.eat_word("одного");
-                let elem_np = self.parse_np(CaseMask::GEN)?;
-                restrictions.push(ModifierPred::NotContainingAny(elem_np.head_lemma));
-                self.eat_comma();
             }
-            if self.eat_word("называется") || self.eat_word("называются") {
+        }
+
+        // Check SVO Nominative subject order (`Множество, не содержащее ни одного элемента, называется пустым.` / `Подмножества ..., отличные от ..., называются собственными.` / `Группа $G$ называется абелевой, если ...`):
+        let is_nom_subject = first_np.agr.cases.contains(CaseMask::NOM)
+            && (!first_np.agr.cases.contains(CaseMask::INSTR)
+                || !first_np.participles.is_empty()
+                || !restrictions.is_empty());
+
+        if is_nom_subject && (self.eat_word("называется") || self.eat_word("называются")) {
+            first_np.agr = first_np.agr.restrict_cases(CaseMask::NOM);
+            // Distinguish standalone Instrumental Adjective (`пустым`, `собственными`, `абелевой`) vs full Instrumental NP (`метрическим пространством`)!
+            let next_has_instr_noun = self.follows_with_instr_noun();
+            if !next_has_instr_noun {
                 let Some(Token::Word { surface, .. }) = self.peek().cloned() else {
                     return Err(format!("line {line}: expected adjective in Instrumental"));
                 };
@@ -501,11 +511,13 @@ impl Parser {
                     })
                     .ok_or_else(|| {
                         format!(
-                            "line {line}: expected Instrumental adjective after `называются`, found `{surface}`"
+                            "line {line}: expected Instrumental adjective after `называется/называются`, found `{surface}`"
                         )
                     })?;
                 let adj_lemma = adj_r.lemma.clone();
                 let when_cond = if self.eat_comma() && self.eat_word("если") {
+                    Some(self.parse_statement()?)
+                } else if self.eat_word("если") {
                     Some(self.parse_statement()?)
                 } else {
                     None
@@ -521,11 +533,37 @@ impl Parser {
                     when_cond,
                     line,
                 });
+            } else {
+                // SVO NotionDef: `<NP:nom> называется <NP:instr> [, если <Stmt>].`
+                let definiendum_instr = self.parse_np(CaseMask::INSTR)?;
+                let cond = if (self.eat_comma() && self.eat_word("если")) || self.eat_word("если")
+                {
+                    Some(self.parse_statement()?)
+                } else {
+                    None
+                };
+                self.expect_dot()?;
+                self.env.register_notion(
+                    &definiendum_instr.adjectives,
+                    &definiendum_instr.head_lemma,
+                    definiendum_instr.agr.genders,
+                    NotionKind::OperationNotion {
+                        lean_ident: definiendum_instr.concept_key(),
+                    },
+                );
+                return Ok(TopItem::NotionDef {
+                    label,
+                    condition: cond,
+                    definiendum_instr,
+                    target_var: None,
+                    definiens: Some(first_np),
+                    sym_formula: None,
+                    line,
+                });
             }
-            return Err(format!("line {line}: expected `называется/называются`"));
         }
 
-        // Otherwise `first_np` MUST be Instrumental (`<NP:instr> называется ...`)!
+        // Otherwise OVS order: `first_np` MUST be Instrumental (`<NP:instr> называется <NP:nom>`)!
         if !first_np.agr.cases.contains(CaseMask::INSTR) {
             return Err(format!(
                 "line {line}: definiendum `{}` before `называется` must be in Instrumental case (got {:?})",
@@ -533,7 +571,7 @@ impl Parser {
             ));
         }
         let mut definiendum_instr = first_np;
-        definiendum_instr.agr.cases = CaseMask::INSTR;
+        definiendum_instr.agr = definiendum_instr.agr.restrict_cases(CaseMask::INSTR);
 
         if !(self.eat_word("называется") || self.eat_word("называются")) {
             return Err(format!(
@@ -542,14 +580,12 @@ impl Parser {
             ));
         }
 
-        // Check for bundled structure definition (`[S7]` p. 54): `пара $(X, ρ)$, состоящая из ...`
         if self.peek_norm() == Some("пара") {
             return self.parse_bundle_def(label, definiendum_instr, line);
         }
 
-        // General passive notion definition: `<NP:instr> называется <NP:nom>.`
         let definiens = self.parse_np(CaseMask::NOM)?;
-        let cond = if self.eat_comma() && self.eat_word("если") {
+        let cond = if (self.eat_comma() && self.eat_word("если")) || self.eat_word("если") {
             Some(self.parse_statement()?)
         } else {
             None
@@ -574,8 +610,28 @@ impl Parser {
         })
     }
 
-    /// Parse Kolmogorov–Fomin Chapter II p. 54 `[S7]` + `[A1]–[A3]` (and any
-    /// homologous bundled structure definition `пара $(X, ρ)$, состоящая из ...`).
+    fn follows_with_instr_noun(&self) -> bool {
+        let mut idx = self.pos;
+        while let Some(Token::Word { surface, .. }) = self.tokens.get(idx) {
+            let rs = self.env.morph.analyze(surface);
+            if rs
+                .iter()
+                .any(|r| r.pos == Pos::Noun && r.agr.cases.contains(CaseMask::INSTR))
+            {
+                return true;
+            }
+            if rs.iter().any(|r| {
+                matches!(r.pos, Pos::Adj | Pos::Determiner | Pos::Numeral | Pos::Participle)
+                    && r.agr.cases.contains(CaseMask::INSTR)
+            }) {
+                idx += 1;
+                continue;
+            }
+            break;
+        }
+        false
+    }
+
     fn parse_bundle_def(
         &mut self,
         label: Option<String>,
@@ -601,8 +657,10 @@ impl Parser {
         self.pos += 1;
 
         self.eat_comma();
-        // Verify feminine nominative singular agreement of `состоящая` with `пара`!
-        let Some(Token::Word { surface: sost_surf, .. }) = self.peek().cloned() else {
+        let Some(Token::Word {
+            surface: sost_surf, ..
+        }) = self.peek().cloned()
+        else {
             return Err(format!("line {line}: expected `состоящая`"));
         };
         let sost_readings = self.env.morph.analyze(&sost_surf);
@@ -615,9 +673,11 @@ impl Parser {
         self.pos += 1;
         self.expect_word("из")?;
 
-        // Carrier field: `[некоторого] множества [(пространства)] $X$ [элементов [(точек)]]`
         self.eat_word("некоторого");
-        let Some(Token::Word { surface: c_surf, .. }) = self.peek().cloned() else {
+        let Some(Token::Word {
+            surface: c_surf, ..
+        }) = self.peek().cloned()
+        else {
             return Err(format!("line {line}: expected carrier sort noun in Genitive"));
         };
         let c_readings = self.env.morph.analyze(&c_surf);
@@ -647,8 +707,11 @@ impl Parser {
         }
 
         self.expect_word("и")?;
-        // Operation role noun in Genitive: `расстояния` (`gen-sg.n`)
-        let Some(Token::Word { surface: op_role_surf, .. }) = self.peek().cloned() else {
+        let Some(Token::Word {
+            surface: op_role_surf,
+            ..
+        }) = self.peek().cloned()
+        else {
             return Err(format!("line {line}: expected operation noun in Genitive"));
         };
         let op_role_r = self
@@ -662,7 +725,6 @@ impl Parser {
 
         self.eat_comma();
         self.expect_word("т.е.")?;
-        // Parse left adjectives in Genitive (`однозначной, неотрицательной, действительной`) + head noun (`функции`)
         let mut op_adjs = Vec::new();
         let (op_head_lemma, op_head_agr) = loop {
             let Some(Token::Word { surface, .. }) = self.peek().cloned() else {
@@ -685,13 +747,14 @@ impl Parser {
             let ar = rs
                 .iter()
                 .find(|r| r.pos == Pos::Adj && r.agr.cases.contains(CaseMask::GEN))
-                .ok_or_else(|| format!("line {line}: expected Genitive adjective/noun, got `{surface}`"))?;
+                .ok_or_else(|| {
+                    format!("line {line}: expected Genitive adjective/noun, got `{surface}`")
+                })?;
             op_adjs.push(ar.lemma.clone());
             self.pos += 1;
             self.eat_comma();
         };
 
-        // Verify all left adjectives agree in `(Gen, Sg, op_head_agr.genders)` with `функции`!
         for adj_l in &op_adjs {
             let synth = crate::morph::synthesize_adj_paradigm(adj_l);
             let ok = synth
@@ -704,7 +767,6 @@ impl Parser {
             }
         }
 
-        // Parse `$ρ(x, y)$`
         let Some(Token::Math {
             parsed: MathNode::Expr(MathExpr::App(fn_name, fn_args)),
             ..
@@ -723,15 +785,18 @@ impl Parser {
         self.pos += 1;
         self.eat_comma();
 
-        // Check participial attachment across candidate heads (`множества`, `элементов`, `расстояния`, `функции`)!
-        // Candidate list for FM2 ambiguity check:
         let candidates = [
-            (&c_head.lemma, Agr::new(CaseMask::GEN, NumMask::SG, c_head.agr.genders)),
-            (&op_role_r.lemma, Agr::new(CaseMask::GEN, NumMask::SG, op_role_r.agr.genders)),
+            (
+                &c_head.lemma,
+                Agr::new(CaseMask::GEN, NumMask::SG, c_head.agr.genders),
+            ),
+            (
+                &op_role_r.lemma,
+                Agr::new(CaseMask::GEN, NumMask::SG, op_role_r.agr.genders),
+            ),
             (&op_head_lemma, op_head_agr),
         ];
 
-        // `определенной для любых $x$ и $y$ из $X$`
         let mut domain_vars = Vec::new();
         let mut domain_carrier = carrier_var.clone();
         if let Some(Token::Word { surface: ptcp1, .. }) = self.peek().cloned() {
@@ -759,7 +824,7 @@ impl Parser {
                         names
                     ));
                 }
-                self.pos += 1; // `определенной`
+                self.pos += 1;
                 self.expect_word("для")?;
                 self.eat_word("любых");
                 self.eat_word("всех");
@@ -772,7 +837,6 @@ impl Parser {
             }
         }
 
-        // `и подчиненной следующим трем аксиомам:`
         let mut axioms = Vec::new();
         if self.eat_word("и") {
             let Some(Token::Word { surface: ptcp2, .. }) = self.peek().cloned() else {
@@ -823,7 +887,10 @@ impl Parser {
                     self.pos += 1;
                     let np = self.parse_np(CaseMask::NOM)?;
                     if !matches!(self.peek(), Some(Token::RParen(_))) {
-                        return Err(format!("line {}: expected `)` after axiom name", self.cur_line()));
+                        return Err(format!(
+                            "line {}: expected `)` after axiom name",
+                            self.cur_line()
+                        ));
                     }
                     self.pos += 1;
                     Some(np)
@@ -846,8 +913,8 @@ impl Parser {
             self.expect_dot()?;
         }
 
-        // Register the new bundled structure notion dynamically!
-        let lean_structure = if definiendum_instr.concept_key() == "метрическое пространство" {
+        let lean_structure = if definiendum_instr.concept_key() == "метрический пространство"
+        {
             "KolmogorovMetricSpace".to_string()
         } else {
             "DefinedBundle".to_string()
@@ -899,8 +966,6 @@ impl Parser {
             assumptions.push(self.parse_assume_step(false)?);
         }
 
-        // Check for gerundive construction (`[KF-II.55.1]`):
-        // `Положив для элементов произвольного множества $X$ $\rho(x, y) = ...$, мы получим, очевидно, метрическое пространство.`
         let goal = if self.eat_word("положив") {
             let domain_for = if self.eat_word("для") {
                 Some(self.parse_np(CaseMask::GEN)?)
@@ -919,7 +984,6 @@ impl Parser {
             };
             let result_np = self.parse_np(CaseMask::ACC)?;
             self.expect_dot()?;
-            // Optional follow-up alias: `Его можно назвать <NP:instr>.`
             let alias_instr = if self.peek_norm() == Some("его")
                 && self.peek_norm_at(1) == Some("можно")
                 && self.peek_norm_at(2) == Some("назвать")
@@ -985,7 +1049,7 @@ impl Parser {
                 self.eat_dot();
                 break;
             }
-            if self.peek_norm() == Some("доказано") {
+            if matches!(self.peek_norm(), Some("доказано" | "доказаны")) {
                 self.pos += 1;
                 self.eat_dot();
                 break;
@@ -1056,7 +1120,6 @@ impl Parser {
                 continue;
             }
 
-            // Strip optional discourse connectives (`Тогда`, `Но тогда`, `Следовательно,`, `Таким образом,`, `Значит,`, `Отсюда`)
             self.strip_discourse_connective();
 
             let st = self.parse_statement()?;
@@ -1099,7 +1162,6 @@ impl Parser {
         let mut clauses = Vec::new();
         loop {
             if let Some(Token::Math { parsed, .. }) = self.peek().cloned() {
-                // Either `$A, B$ — произвольные множества` OR `$x ∈ A ∩ B$`
                 match parsed {
                     MathNode::Formula(f) => {
                         self.pos += 1;
@@ -1207,7 +1269,6 @@ impl Parser {
             }
         }
 
-        // `В $ℝ^n$ выполнена [и] <NP:nom>`
         if self.peek_norm() == Some("в")
             && matches!(self.tokens.get(self.pos + 1), Some(Token::Math { .. }))
         {
@@ -1219,11 +1280,8 @@ impl Parser {
             return Ok(Statement::HoldsIn { locus, property_np });
         }
 
-        // Parse subject NP in Nominative
         let mut subject = self.parse_np(CaseMask::NOM)?;
 
-        // Check for bundled `с <NP:instr> $eq$ образует <NP:acc>`:
-        // Notice `parse_np` may have attached `с расстоянием $ρ(x,y) = |x-y|$` as a `pp_complement`!
         let mut extracted_with_op = None;
         if let Some(idx) = subject
             .pp_complements
@@ -1249,7 +1307,6 @@ impl Parser {
             });
         }
 
-        // Short-form predicate adjectives (`коммутативны и ассоциативны, т. е. $...$`)
         if let Some(Token::Word { surface, .. }) = self.peek().cloned() {
             let rs = self.env.morph.analyze(&surface);
             if let Some(sa) = rs.iter().find(|r| r.pos == Pos::ShortAdj) {
@@ -1283,9 +1340,11 @@ impl Parser {
             }
         }
 
-        // Verbal predicate (`принадлежит множеству A`, `входят в B`, `содержит ∅ в качестве подмножества`)
         let negated = self.eat_word("не");
-        let Some(Token::Word { surface: v_surf, .. }) = self.peek().cloned() else {
+        let Some(Token::Word {
+            surface: v_surf, ..
+        }) = self.peek().cloned()
+        else {
             return Err(format!(
                 "line {line}: expected predicate verb after subject `{}`",
                 subject.head_surface
@@ -1321,6 +1380,9 @@ impl Parser {
                     });
                 }
             }
+            "являться" => {
+                direct_obj = Some(self.parse_np(CaseMask::INSTR)?);
+            }
             "входить" | "содержаться" => {
                 if let Some(pp) = self.try_parse_pp()? {
                     prep_args.push(pp);
@@ -1330,11 +1392,13 @@ impl Parser {
                 if let Some(pp) = self.try_parse_pp()? {
                     prep_args.push(pp);
                 } else if !matches!(self.peek(), Some(Token::Dot(_) | Token::Comma(_))) {
-                    if let Ok(obj) = self.parse_np(CaseMask::ACC.union(CaseMask::DAT)) {
+                    if let Ok(obj) = self.parse_np(CaseMask::ACC.union(CaseMask::DAT).union(CaseMask::INSTR)) {
                         if obj.agr.cases.contains(CaseMask::ACC) {
                             direct_obj = Some(obj);
-                        } else {
+                        } else if obj.agr.cases.contains(CaseMask::DAT) {
                             dative_obj = Some(obj);
+                        } else {
+                            direct_obj = Some(obj);
                         }
                     }
                 }
@@ -1392,13 +1456,12 @@ impl Parser {
     }
 
     /// Parse a Russian Noun Phrase constrained to `allowed_cases`, unifying
-    /// determiner, numeral, left adjectives, head noun, adnominal Genitive
-    /// complements, governed prepositional complements, and trailing participial
-    /// clauses (with explicit `FM2` attachment-ambiguity checking!).
+    /// determiner, numeral (including paucal 2/3/4 + `GEN SG` and `5+` + `GEN PL`),
+    /// left adjectives, head noun, adnominal Genitive complements, governed
+    /// prepositional complements, and trailing participial clauses (with `FM2` check).
     pub fn parse_np(&mut self, allowed_cases: CaseMask) -> Result<NounPhrase, String> {
         let line = self.cur_line();
 
-        // Bare math expression acting as a nominal (`$∅$`, `$A$`, `$ℝ^1$`):
         if let Some(Token::Math { parsed, .. }) = self.peek().cloned() {
             self.pos += 1;
             return Ok(NounPhrase {
@@ -1422,22 +1485,29 @@ impl Parser {
         let mut adjectives = Vec::new();
         let mut mod_readings_stack: Vec<(String, Vec<crate::morph::MorphReading>)> = Vec::new();
 
-        // Scan pre-nominal modifiers (determiner, numeral, adjectives) until head noun:
         loop {
             let Some(Token::Word { surface, norm, .. }) = self.peek().cloned() else {
-                return Err(format!("line {line}: expected Russian noun phrase, found {:?}", self.peek()));
+                return Err(format!(
+                    "line {line}: expected Russian noun phrase, found {:?}",
+                    self.peek()
+                ));
             };
             let rs = self.env.morph.analyze(&surface);
+            let in_cardinal_nom_acc = numeral.is_some() && !allowed_cases.inter(CaseMask::NOM_ACC).is_empty();
+            let eff_allowed = if in_cardinal_nom_acc {
+                allowed_cases.union(CaseMask::GEN)
+            } else {
+                allowed_cases
+            };
             let has_noun = rs
                 .iter()
-                .any(|r| r.pos == Pos::Noun && !r.agr.cases.inter(allowed_cases).is_empty());
+                .any(|r| matches!(r.pos, Pos::Noun | Pos::Pronoun) && !r.agr.cases.inter(eff_allowed).is_empty());
             let has_mod = rs.iter().any(|r| {
                 matches!(r.pos, Pos::Adj | Pos::Determiner | Pos::Numeral | Pos::Participle)
-                    && !r.agr.cases.inter(allowed_cases).is_empty()
+                    && !r.agr.cases.inter(eff_allowed).is_empty()
             });
 
-            // If it can ONLY be a modifier (or is followed by another word that can agree as part of the NP while this word has a Determiner/Adj reading):
-            if has_mod && (!has_noun || self.next_token_continues_prenominal(allowed_cases)) {
+            if has_mod && (!has_noun || self.next_token_continues_prenominal(eff_allowed)) {
                 self.pos += 1;
                 if rs.iter().any(|r| r.pos == Pos::Determiner) && det.is_none() && adjectives.is_empty() {
                     let d_lemma = rs.iter().find(|r| r.pos == Pos::Determiner).unwrap().lemma.clone();
@@ -1460,7 +1530,6 @@ impl Parser {
             break;
         }
 
-        // Now parse the Head Noun!
         let Some(Token::Word {
             surface: head_surface,
             ..
@@ -1470,9 +1539,17 @@ impl Parser {
         };
         let head_rs = self.env.morph.analyze(&head_surface);
 
-        // Handle Russian numeral 2/3/4 + Genitive Singular rule in NOM/ACC (`два элемента`, `три аксиомы`)!
         let paucal_nom_acc = matches!(numeral.as_deref(), Some("два" | "три" | "четыре"))
             && !allowed_cases.inter(CaseMask::NOM_ACC).is_empty()
+            && mod_readings_stack.iter().any(|(_, rs)| {
+                rs.iter()
+                    .any(|r| r.pos == Pos::Numeral && !r.agr.cases.inter(CaseMask::NOM_ACC).is_empty())
+            });
+
+        let plural_card_nom_acc = matches!(
+            numeral.as_deref(),
+            Some("пять" | "шесть" | "семь" | "восемь" | "девять" | "десять")
+        ) && !allowed_cases.inter(CaseMask::NOM_ACC).is_empty()
             && mod_readings_stack.iter().any(|(_, rs)| {
                 rs.iter()
                     .any(|r| r.pos == Pos::Numeral && !r.agr.cases.inter(CaseMask::NOM_ACC).is_empty())
@@ -1482,28 +1559,45 @@ impl Parser {
         let mut unified_agr: Option<Agr> = None;
 
         for hr in &head_rs {
-            if hr.pos != Pos::Noun {
+            if !matches!(hr.pos, Pos::Noun | Pos::Pronoun) {
                 continue;
             }
-            let effective_cases = if paucal_nom_acc
-                && hr.agr.cases.contains(CaseMask::GEN)
-                && hr.agr.nums.contains(NumMask::SG)
-            {
-                allowed_cases.inter(CaseMask::NOM_ACC)
+            let gen_sg_cell = hr.agr.restrict_cases(CaseMask::GEN).nums.contains(NumMask::SG);
+            let gen_pl_cell = hr.agr.restrict_cases(CaseMask::GEN).nums.contains(NumMask::PL);
+
+            let mut cur_agr = if paucal_nom_acc {
+                if !gen_sg_cell {
+                    continue;
+                }
+                Agr::new(allowed_cases.inter(CaseMask::NOM_ACC), NumMask::PL, hr.agr.genders)
+            } else if plural_card_nom_acc {
+                if !gen_pl_cell {
+                    continue;
+                }
+                Agr::new(allowed_cases.inter(CaseMask::NOM_ACC), NumMask::PL, hr.agr.genders)
             } else {
-                hr.agr.cases.inter(allowed_cases)
+                let restricted = hr.agr.restrict_cases(allowed_cases);
+                if restricted.cells == 0 {
+                    continue;
+                }
+                restricted
             };
-            if effective_cases.is_empty() {
-                continue;
-            }
-            let mut cur_agr = Agr::new(
-                effective_cases,
-                if paucal_nom_acc { NumMask::PL } else { hr.agr.nums },
-                hr.agr.genders,
-            );
+
             let mut ok = true;
             for (_, mrs) in &mod_readings_stack {
-                if let Some(u) = Agr::unify_readings_with_head(mrs, cur_agr) {
+                // Under paucal/cardinal NOM_ACC, intervening adjectives (`два различных элемента`, `две различные точки`)
+                // may take `GEN PL` OR `NOM_ACC PL`, while numerals/determiners unify directly with `cur_agr`!
+                let is_adj_under_card = (paucal_nom_acc || plural_card_nom_acc)
+                    && mrs.iter().all(|r| r.pos != Pos::Numeral);
+                if is_adj_under_card {
+                    let gen_pl_target = Agr::new(CaseMask::GEN, NumMask::PL, hr.agr.genders);
+                    if Agr::unify_readings_with_head(mrs, cur_agr).is_none()
+                        && Agr::unify_readings_with_head(mrs, gen_pl_target).is_none()
+                    {
+                        ok = false;
+                        break;
+                    }
+                } else if let Some(u) = Agr::unify_readings_with_head(mrs, cur_agr) {
                     cur_agr = u;
                 } else {
                     ok = false;
@@ -1514,11 +1608,7 @@ impl Parser {
                 head_lemma = hr.lemma.clone();
                 unified_agr = Some(match unified_agr {
                     None => cur_agr,
-                    Some(prev) => Agr::new(
-                        prev.cases.union(cur_agr.cases),
-                        prev.nums.union(cur_agr.nums),
-                        prev.genders.union(cur_agr.genders),
-                    ),
+                    Some(prev) => prev.union(cur_agr),
                 });
             }
         }
@@ -1533,16 +1623,10 @@ impl Parser {
 
         let paren_alias = self.parse_optional_paren_word()?;
 
-        // Optional symbolic apposition (`пара $(X, ρ)$`, `пересечением $C = A ∩ B$`, `пространство $ℝ^1$`)
         let sym = if let Some(Token::Math { parsed, .. }) = self.peek().cloned() {
-            // Do not swallow a standalone relation formula if this NP is the subject of a clause unless it's an appositive equation `C = A ∩ B` in Instrumental/Accusative
             let take_math = match &parsed {
                 MathNode::Expr(_) | MathNode::ExprList(_) => true,
-                MathNode::Formula(MathFormula::Rel(RelOp::Eq, _, _))
-                    if agr.cases.contains(CaseMask::INSTR) || agr.cases.contains(CaseMask::ACC) =>
-                {
-                    true
-                }
+                MathNode::Formula(MathFormula::Rel(RelOp::Eq, _, _)) => true,
                 _ => false,
             };
             if take_math {
@@ -1555,14 +1639,22 @@ impl Parser {
             None
         };
 
-        // Adnominal Genitive complements (`множество всех элементов`, `подмножество множества $B$`, `аксиома треугольника`)
         let mut gen_complements = Vec::new();
         while self.next_starts_adnominal_genitive() {
-            let g_np = self.parse_np_no_participle(CaseMask::GEN)?;
+            let mut g_np = self.parse_np_no_participle(CaseMask::GEN)?;
+            // Support coordinated math identifiers on Genitive plural head (`множеств $A$ и $B$`):
+            if g_np.sym.is_some() && self.eat_word("и") {
+                if let Ok(second_e) = self.parse_math_expr_token() {
+                    if let Some(MathNode::Expr(first_e)) = g_np.sym.take() {
+                        g_np.sym = Some(MathNode::ExprList(vec![first_e, second_e]));
+                    }
+                } else {
+                    self.pos -= 1;
+                }
+            }
             gen_complements.push(g_np);
         }
 
-        // Attached prepositional complements (`из $X$`, `с расстоянием $ρ(x, y) = |x - y|$`)
         let mut pp_complements = Vec::new();
         while matches!(self.peek_norm(), Some("с" | "со" | "из" | "между" | "над")) {
             if let Some(pp) = self.try_parse_pp()? {
@@ -1572,14 +1664,15 @@ impl Parser {
             }
         }
 
-        // Trailing comma + Participial modifier (`состоящее из ...`, `принадлежащих ...`, `определенных на ...`)
-        // WITH EXPLICIT FM2 ATTACHMENT-AMBIGUITY CHECK!
         let mut participles = Vec::new();
         if matches!(self.peek(), Some(Token::Comma(_))) && self.comma_starts_participle() {
             let save_comma = self.pos;
             self.pos += 1; // `,`
             let negated = self.eat_word("не");
-            if let Some(Token::Word { surface: ptcp_surf, .. }) = self.peek().cloned() {
+            if let Some(Token::Word {
+                surface: ptcp_surf, ..
+            }) = self.peek().cloned()
+            {
                 let ptcp_rs: Vec<_> = self
                     .env
                     .morph
@@ -1588,7 +1681,6 @@ impl Parser {
                     .filter(|r| r.pos == Pos::Participle)
                     .collect();
 
-                // Check agreement against `self` (head) AND every `gen_complement`!
                 let mut candidates: Vec<(String, Agr)> = vec![(head_lemma.clone(), agr)];
                 for gc in &gen_complements {
                     candidates.push((gc.head_lemma.clone(), gc.agr));
@@ -1612,29 +1704,7 @@ impl Parser {
                     if attached_name == head_lemma {
                         let p_lemma = ptcp_rs[0].lemma.clone();
                         self.pos += 1;
-                        let mut complements = Vec::new();
-                        while self.pos < self.tokens.len()
-                            && !matches!(
-                                self.peek(),
-                                Some(Token::Dot(_) | Token::Comma(_) | Token::Semicolon(_))
-                            )
-                        {
-                            if let Some(pp) = self.try_parse_pp()? {
-                                complements.push(PrepOrCaseArg::Prep {
-                                    prep: pp.prep,
-                                    np: *pp.np,
-                                });
-                            } else if let Some(Token::Math { parsed, .. }) = self.peek().cloned() {
-                                self.pos += 1;
-                                complements.push(PrepOrCaseArg::Math(parsed));
-                            } else if let Ok(arg_np) =
-                                self.parse_np_no_participle(CaseMask::DAT.union(CaseMask::INSTR).union(CaseMask::ACC))
-                            {
-                                complements.push(PrepOrCaseArg::BareCase { np: arg_np });
-                            } else {
-                                break;
-                            }
-                        }
+                        let complements = self.parse_participle_complements(negated)?;
                         participles.push(ParticipleClause {
                             negated,
                             ptcp_lemma: p_lemma,
@@ -1642,8 +1712,23 @@ impl Parser {
                             complements,
                         });
                     } else {
-                        // Attaches to inner genitive complement rather than outer head; rewind if needed
-                        self.pos = save_comma;
+                        // Attached uniquely to an inner Genitive complement (`множество элементов, принадлежащих ...`)!
+                        if let Some(inner_gc) = gen_complements
+                            .iter_mut()
+                            .find(|g| g.head_lemma == attached_name)
+                        {
+                            let p_lemma = ptcp_rs[0].lemma.clone();
+                            self.pos += 1;
+                            let complements = self.parse_participle_complements(negated)?;
+                            inner_gc.participles.push(ParticipleClause {
+                                negated,
+                                ptcp_lemma: p_lemma,
+                                agr: p_agr,
+                                complements,
+                            });
+                        } else {
+                            self.pos = save_comma;
+                        }
                     }
                 } else {
                     self.pos = save_comma;
@@ -1651,6 +1736,40 @@ impl Parser {
             } else {
                 self.pos = save_comma;
             }
+        }
+
+        // Also check if `iz` PP (`состоящее из всех элементов, принадлежащих ...`) inside a participle has a trailing inner participle:
+        while matches!(self.peek(), Some(Token::Comma(_))) && self.comma_starts_participle() {
+            if let Some(outer_p) = participles.last_mut() {
+                if let Some(PrepOrCaseArg::Prep { np: inner_np, .. }) = outer_p.complements.last_mut() {
+                    let save_c = self.pos;
+                    self.pos += 1;
+                    let neg2 = self.eat_word("не");
+                    if let Some(Token::Word { surface: ps2, .. }) = self.peek().cloned() {
+                        let prs2: Vec<_> = self
+                            .env
+                            .morph
+                            .analyze(&ps2)
+                            .into_iter()
+                            .filter(|r| r.pos == Pos::Participle)
+                            .collect();
+                        if let Some(u2) = Agr::unify_readings_with_head(&prs2, inner_np.agr) {
+                            let plem2 = prs2[0].lemma.clone();
+                            self.pos += 1;
+                            let comps2 = self.parse_participle_complements(neg2)?;
+                            inner_np.participles.push(ParticipleClause {
+                                negated: neg2,
+                                ptcp_lemma: plem2,
+                                agr: u2,
+                                complements: comps2,
+                            });
+                            continue;
+                        }
+                    }
+                    self.pos = save_c;
+                }
+            }
+            break;
         }
 
         Ok(NounPhrase {
@@ -1669,8 +1788,119 @@ impl Parser {
         })
     }
 
+    fn parse_participle_complements(&mut self, negated: bool) -> Result<Vec<PrepOrCaseArg>, String> {
+        let mut complements = Vec::new();
+        while self.pos < self.tokens.len()
+            && !matches!(
+                self.peek(),
+                Some(Token::Dot(_) | Token::Comma(_) | Token::Semicolon(_))
+            )
+        {
+            // 1. Negated genitive (`[ни] [одного/одной] элемента`):
+            if negated && self.eat_word("ни") {
+                self.eat_word("одного");
+                self.eat_word("одной");
+                let g_np = self.parse_np_no_participle(CaseMask::GEN)?;
+                complements.push(PrepOrCaseArg::NegGenitive { np: g_np });
+                continue;
+            }
+            // 2. Dative partitive existential (`хотя бы одному из множеств $A$ и $B$` / `$A_\alpha$`):
+            if self.peek_norm() == Some("хотя")
+                && self.peek_norm_at(1) == Some("бы")
+                && self.peek_norm_at(2) == Some("одному")
+                && self.peek_norm_at(3) == Some("из")
+            {
+                self.pos += 4;
+                let _ = self.parse_np_no_participle(CaseMask::GEN)?; // eats `множеств [$A$]`
+                // Extract math expressions from the genitive noun's sym + optional `и $B$`:
+                let sets = self.collect_recent_and_following_math_exprs()?;
+                complements.push(PrepOrCaseArg::AtLeastOneOf { sets });
+                continue;
+            }
+            // 3. Universal family quantifier (`каждому из множеств $A_\alpha$`):
+            if self.peek_norm() == Some("каждому") && self.peek_norm_at(1) == Some("из") {
+                self.pos += 2;
+                let fam_np = self.parse_np_no_participle(CaseMask::GEN)?;
+                if let Some(MathNode::Expr(fam)) = fam_np.sym {
+                    complements.push(PrepOrCaseArg::EachOf { family: fam });
+                }
+                continue;
+            }
+            // 4. Conjunctive `как [множеству] $A$, так и [множеству] $B$`:
+            if self.eat_word("как") {
+                let first = self.parse_dative_or_math_set()?;
+                self.eat_comma();
+                self.expect_word("так")?;
+                self.expect_word("и")?;
+                let second = self.parse_dative_or_math_set()?;
+                complements.push(PrepOrCaseArg::BothOf { first, second });
+                continue;
+            }
+            if let Some(pp) = self.try_parse_pp()? {
+                complements.push(PrepOrCaseArg::Prep {
+                    prep: pp.prep,
+                    np: *pp.np,
+                });
+            } else if let Some(Token::Math { parsed, .. }) = self.peek().cloned() {
+                self.pos += 1;
+                complements.push(PrepOrCaseArg::Math(parsed));
+            } else if let Ok(arg_np) = self.parse_np_no_participle(
+                if negated {
+                    CaseMask::GEN.union(CaseMask::DAT).union(CaseMask::INSTR).union(CaseMask::ACC)
+                } else {
+                    CaseMask::DAT.union(CaseMask::INSTR).union(CaseMask::ACC)
+                },
+            ) {
+                complements.push(PrepOrCaseArg::BareCase { np: arg_np });
+            } else {
+                break;
+            }
+        }
+        Ok(complements)
+    }
+
+    fn collect_recent_and_following_math_exprs(&mut self) -> Result<Vec<MathExpr>, String> {
+        let mut sets = Vec::new();
+        if let Some(Token::Math {
+            parsed: MathNode::Expr(e1),
+            ..
+        }) = self.tokens.get(self.pos.saturating_sub(1)).cloned()
+        {
+            sets.push(e1);
+        } else if let Some(Token::Math {
+            parsed: MathNode::ExprList(es),
+            ..
+        }) = self.tokens.get(self.pos.saturating_sub(1)).cloned()
+        {
+            sets.extend(es);
+        }
+        while self.eat_word("и") || self.eat_word("или") {
+            sets.push(self.parse_math_expr_token()?);
+        }
+        Ok(sets)
+    }
+
+    fn parse_dative_or_math_set(&mut self) -> Result<MathExpr, String> {
+        if let Some(Token::Math {
+            parsed: MathNode::Expr(e),
+            ..
+        }) = self.peek().cloned()
+        {
+            self.pos += 1;
+            return Ok(e);
+        }
+        let np = self.parse_np_no_participle(CaseMask::DAT)?;
+        if let Some(MathNode::Expr(e)) = np.sym {
+            Ok(e)
+        } else {
+            Err(format!(
+                "line {}: expected set symbol in `как ... так и ...`",
+                self.cur_line()
+            ))
+        }
+    }
+
     fn parse_np_no_participle(&mut self, allowed_cases: CaseMask) -> Result<NounPhrase, String> {
-        // Parse a simple modifier+noun[+sym] in `allowed_cases` without consuming outer participial clauses
         let line = self.cur_line();
         if let Some(Token::Math { parsed, .. }) = self.peek().cloned() {
             self.pos += 1;
@@ -1696,7 +1926,7 @@ impl Parser {
             let rs = self.env.morph.analyze(&surface);
             let has_noun = rs
                 .iter()
-                .any(|r| r.pos == Pos::Noun && !r.agr.cases.inter(allowed_cases).is_empty());
+                .any(|r| matches!(r.pos, Pos::Noun | Pos::Pronoun) && !r.agr.cases.inter(allowed_cases).is_empty());
             let has_mod = rs.iter().any(|r| {
                 matches!(r.pos, Pos::Adj | Pos::Determiner | Pos::Numeral)
                     && !r.agr.cases.inter(allowed_cases).is_empty()
@@ -1730,14 +1960,13 @@ impl Parser {
         let mut head_lemma = String::new();
         let mut unified: Option<Agr> = None;
         for hr in &hrs {
-            if hr.pos != Pos::Noun {
+            if !matches!(hr.pos, Pos::Noun | Pos::Pronoun) {
                 continue;
             }
-            let c = hr.agr.cases.inter(allowed_cases);
-            if c.is_empty() {
+            let mut cur = hr.agr.restrict_cases(allowed_cases);
+            if cur.cells == 0 {
                 continue;
             }
-            let mut cur = Agr::new(c, hr.agr.nums, hr.agr.genders);
             let mut ok = true;
             for mrs in &mod_rs {
                 if let Some(u) = Agr::unify_readings_with_head(mrs, cur) {
@@ -1749,12 +1978,17 @@ impl Parser {
             }
             if ok {
                 head_lemma = hr.lemma.clone();
-                unified = Some(cur);
-                break;
+                unified = Some(match unified {
+                    None => cur,
+                    Some(prev) => prev.union(cur),
+                });
             }
         }
         let Some(agr) = unified else {
-            return Err(format!("line {line}: noun `{head_surface}` fails case {:?}", allowed_cases));
+            return Err(format!(
+                "line {line}: noun `{head_surface}` fails case {:?}",
+                allowed_cases
+            ));
         };
         self.pos += 1;
         let sym = if let Some(Token::Math { parsed, .. }) = self.peek().cloned() {
@@ -1824,6 +2058,8 @@ impl Parser {
                 | "образуют"
                 | "содержит"
                 | "принадлежит"
+                | "является"
+                | "являются"
                 | "очевидна"
                 | "выполнена"
                 | "и"
@@ -1831,25 +2067,28 @@ impl Parser {
                 | "будем"
                 | "мы"
                 | "тем"
+                | "его"
+                | "ее"
+                | "их"
+                | "множество"
+                | "совокупность"
         ) {
             return false;
         }
         let rs = self.env.morph.analyze(surface);
-        // Must have a GEN reading on a Noun/Adj/Determiner and NOT be a Verb/Preposition/ShortAdj!
-        if rs.iter().any(|r| matches!(r.pos, Pos::Verb | Pos::Preposition | Pos::ShortAdj)) {
+        if rs
+            .iter()
+            .any(|r| matches!(r.pos, Pos::Verb | Pos::Preposition | Pos::ShortAdj))
+        {
             return false;
         }
-        // To avoid swallowing a following Nominative/Accusative argument (e.g. `Назовем пересечением множеств A множество B`),
-        // require unambiguous Genitive OR modifier+Genitive!
+        let gen_sg_mask = Agr::new(CaseMask::GEN, NumMask::SG, GenderMask::ALL).cells;
+        let nom_sg_mask = Agr::new(CaseMask::NOM, NumMask::SG, GenderMask::ALL).cells;
         rs.iter().any(|r| {
             matches!(r.pos, Pos::Noun | Pos::Adj | Pos::Determiner)
-                && r.agr.cases.contains(CaseMask::GEN)
-                && !r.agr.cases.contains(CaseMask::NOM)
-        }) || (rs.iter().any(|r| {
-            r.pos == Pos::Noun
-                && r.agr.cases.contains(CaseMask::GEN)
-                && r.agr.nums.contains(NumMask::SG)
-        }) && matches!(self.tokens.get(self.pos + 1), Some(Token::Math { .. } | Token::Dot(_))))
+                && ((r.agr.cells & gen_sg_mask != 0 && r.agr.cells & nom_sg_mask == 0)
+                    || (r.agr.cases.contains(CaseMask::GEN) && !r.agr.cases.contains(CaseMask::NOM)))
+        })
     }
 
     fn comma_starts_participle(&self) -> bool {
@@ -2011,7 +2250,6 @@ mod tests {
         let doc = p.parse_document().unwrap();
         assert_eq!(doc.items.len(), 4);
 
-        // Verify `[S7]` parsed every adjective, domain binder, and all 3 axioms:
         match &doc.items[1] {
             TopItem::BundleDef {
                 definiendum_instr,
@@ -2035,19 +2273,38 @@ mod tests {
             other => panic!("expected BundleDef, got {other:?}"),
         }
 
-        // Verify dynamic lexicon registered `метрический пространство` and `[S9]` coercion!
         assert!(p.env.notions.contains_key("метрический пространство"));
-        assert_eq!(p.env.pretyped_vars.get("R").map(String::as_str), Some("метрический пространство"));
+        assert_eq!(
+            p.env.pretyped_vars.get("R").map(String::as_str),
+            Some("метрический пространство")
+        );
         assert_eq!(p.env.coercions.len(), 1);
     }
 
     #[test]
+    fn paucal_numeral_government_accepts_valid_and_rejects_gender_mismatch() {
+        let mut p1 = Parser::new("два различных элемента").unwrap();
+        let np1 = p1.parse_np(CaseMask::NOM).unwrap();
+        assert_eq!(np1.head_lemma, "элемент");
+        assert_eq!(np1.agr.nums, NumMask::PL);
+
+        let mut p2 = Parser::new("две различные точки").unwrap();
+        let np2 = p2.parse_np(CaseMask::NOM).unwrap();
+        assert_eq!(np2.head_lemma, "точка");
+
+        // `*два аксиомы` MUST fail (`два` is MASC_NEUT, `аксиома` is FEM)!
+        let mut p3 = Parser::new("два аксиомы").unwrap();
+        assert!(p3.parse_np(CaseMask::NOM).is_err());
+    }
+
+    #[test]
     fn rejects_genuine_fm2_participial_attachment_ambiguity() {
-        // Both `свойства` (`gen-sg.n`) and `подмножества` (`gen-sg.n`) share `(GEN, SG, NEUT)`!
-        // Trailing participle `содержащего` (`gen-sg.m|n`) can attach to EITHER -> must fail with FM2!
         let ambiguous = "свойства некоторого подмножества, содержащего $x$";
         let mut p = Parser::new(ambiguous).unwrap();
         let err = p.parse_np(CaseMask::GEN).unwrap_err();
-        assert!(err.contains("ambiguous participial attachment (FM2)"), "got: {err}");
+        assert!(
+            err.contains("ambiguous participial attachment (FM2)"),
+            "got: {err}"
+        );
     }
 }
