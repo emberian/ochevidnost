@@ -45,6 +45,7 @@ cargo test --lib
 - [`HORSESHIT.md`](HORSESHIT.md): candid inventory of what was broken in v0.1, what Wave 2 replaced, and what remains open.
 - [`docs/glushkov-frontier-kf-ch2s1.md`](docs/glushkov-frontier-kf-ch2s1.md): the annotated 5-page Glushkov Frontier on Kolmogorov–Fomin Ch. II § 1.
 - [`docs/kourovka-interlingua.md`](docs/kourovka-interlingua.md): blinded Russian ↔ English Kourovka `♯` interlingua report and $F_2 \twoheadrightarrow A_5$ domain-divergence analysis.
+- [`docs/arnold-kourovka-primary-survey.md`](docs/arnold-kourovka-primary-survey.md): complete primary-source survey of all 39 Kourovka `♯` problems (`1401.0300v50` / `1401.0296v1`), Arnold's 1956–1959 problems, and the Russian lexical/syntactic inventory.
 - [`docs/ancestors.md`](docs/ancestors.md), [`docs/kolmogorov-fomin-page.md`](docs/kolmogorov-fomin-page.md), [`docs/grammar.md`](docs/grammar.md), [`docs/verbatim-failures-v0.1.md`](docs/verbatim-failures-v0.1.md).
 - [`texts/`](texts/) & [`texts/DEVIATIONS.md`](texts/DEVIATIONS.md): verbatim extracts (`texts/verbatim/`) and executable Russian mathematical texts with explicit deviation ledgers.
 - [`reviews/`](reviews/): cross-family critiques and design reports (`GPT-6.2 Astra`, `Claude`, `Kimi`, `Devin`).
