@@ -1,0 +1,40 @@
+# Колмогоров–Фомин, глава I, § 1, с. 17–20
+
+А. Н. Колмогоров и С. В. Фомин, *Элементы теории функций и функционального анализа*, 7-е изд., ФИЗМАТЛИТ, 2009. The transcription starts at «ГЛАВА I» on p. 17 and ends at «выбрасываются).» on p. 20. The heading «§ 2. Отображения. Разбиения на классы», its first subsection heading and the beginning of its first paragraph also appear on the scanned p. 20 and fall outside § 1. [Executable text](kolmogorov_fomin_ch1_s1_verbatim.och)
+
+## Text and typography
+
+The four form-feed-separated pages in the repository's PDF text extraction contain zero Cyrillic letters. The extraction stores font codes including U+0002–U+0008 for printed letters and loses many mathematical glyphs. The Russian, formulas and punctuation in the executable file were transcribed from the four rendered pages. A byte comparison to the extraction would compare font codes with Unicode. The extraction's SHA-256 is `30f008ca6d6c14838e6cb601b326474152c9860848974ed85a377586b628b6f4`. [Original extraction](verbatim/kolmogorov_fomin_ch1_s1_pp17_20.verbatim.txt)
+
+The following substitutions apply throughout the four pages.
+
+| Printed feature | Executable text |
+|---|---|
+| Page shape, first-line indents, full justification, stretches of space, typographical line ends, page breaks | Single spaces between words. Source units occupy commands separated by blank lines. Long sentences continue across the original line and page breaks. Proof strings use line breaks at sentence boundaries. |
+| Discretionary hyphens at line ends | Rejoined words. Lexical hyphens such as «какое-либо», «сколько-нибудь» and «теоретико-множественные» remain. |
+| Type size, weight, italics, letterspacing and rules | Plain text, including titles, defined terms, «любого», «Упражнение», «принцип двойственности», «совершенно автоматически», «неисключающим», «исключающим» and «только». Page numbers and running heads on pp. 18–20 are omitted. |
+| Inline math in the Russian strings | One literal dollar sign on either side of each formula, variable or symbol (also the mathematical theorem numbers `3′` and `3` in the p. 20 cross-reference). Quotes around the enclosing Lean string are extra. Printed Russian guillemets remain inside it. |
+| Typeset math | Unicode letters, ordinary commas, parentheses and spacing. `…` for a mathematical ellipsis, `∈`, `∋`, `∉`, `∌` for membership, `⊂`, `⊃` for the book's inclusions, `∅` for the empty set, `∪`, `∩`, `∖`, `△`, `−` for the set signs, `∁A` and `A′` for the two complement spellings. Letter forms and mathematical italic are flattened. |
+| Indexed families and operations | `A_α`, `⋃_α`, `⋂_α` use an underscore on the baseline for the printed subscript or limit below the operator. |
+| Formulas set apart as statements | The formula itself is the contents of a Lean string after `формула`, with no dollar delimiters. The declarations supply an identifier, `theorem`, `:`, `:= by` and proof code. The print's display punctuation and layout are accounted for below. |
+| Narrative, command boundaries and named definitions | `Изложение` preserves expository text, mathematical remarks and figure captions. `Соглашение` marks the binding convention. `Определение «…»` supplies a kernel name at each definition. Matching ASCII double quotes are command syntax. The ten added names, and the grouping of adjoining sentences, are listed below. |
+
+Russian orthography follows the page, including «причем», «Назовем», «четных», «ее» and «путем».
+
+## By page
+
+**Page 17.** Chapter, section and subsection headings occupy separate strings. The first two introductory paragraphs retain their wording. The full pretyping sentence retains both alphabets and both ellipses. The added command `переменные_текста A B C над α` materializes three set variables under the convention. The sentence giving the symbols for membership and nonmembership is retained as exposition. The relative clause starting «Если все элементы» introduces `Подмножество` and its inclusion sign. «Поэтому целесообразно…» and «Мы будем обозначать…» are the two sentences of one `ПустоеМножество` command. The statement «Любое множество содержит…» is printed as prose and followed here by its added formal rendering `∅ ⊂ A` under `ПустоеПодмножество`. The last sentence introduces `СобственноеПодмножество`.
+
+**Page 18.** «2. Операции над множествами.» occupies its own string. The next definition takes its name `ОбъединениеМножеств` from «суммой, или объединением». Figures 1 and 2 each retain the two labels, formula and caption on three lines. The circles and hatching are omitted and the figures are read left to right. The indexed sum, binary intersection and indexed intersection introduce `ОбъединениеСемейства`, `ПересечениеМножеств` and `ПересечениеСемейства`, in print order, with the intervening example about multiples of six retained.
+
+The two-column array of laws is read across each row. `СложениеКоммутативно`, `СложениеАссоциативно`, `ПересечениеКоммутативно` and `ПересечениеАссоциативно` name the four resulting theorems. Their four proof scripts are added. The commas after each of the first three equations and period after the fourth become declaration boundaries. The comma after (1) and period after (2) are dropped. The right-margin labels (1) and (2) become local names `равенство₁` and `равенство₂` so their eventual proofs can refer to those very displays. The reference and footnote markers are linearized as `¹)`. The footnote is read immediately after its reference, before «Пусть элемент…» (which crosses onto p. 19). Both footnote sentences are retained, followed by the added rendering `РавенствоИВключения` with explicit equivalence and conjunction between its three printed formulas.
+
+**Page 19.** The proof of (1) follows its new theorem header, `Дистрибутивность₁`, as the string consumed by `книжное_доказательство`. «Равенство (1) доказано. Аналогично проверяется равенство (2).» follows the proof payload as prose. The proof of `Дистрибутивность₂` is supplied where the authors refer to the analogous verification. Figures 3 and 4 are linearized in the same way as 1 and 2. The difference is named `РазностьМножеств`. The two sentences starting «Иногда (например, в теории меры)…» and «Симметрическую разность…» form one `СимметрическаяРазность` command. «Таким образом, по определению,» and «Упражнение. Показать, что» introduce separate formal displays named `СимметрическаяРазностьПоОпределению` and `Упражнение`. The periods terminating both displays are dropped and the respective proofs are supplied. The paragraph fixing the ambient set is retained. «В этом случае разность…» introduces `ДополнениеМножества`.
+
+**Page 20.** The two numbered verbal laws stay in print order. The periods after their displays are dropped. The right-margin labels (3) and (4) become local names `равенство₃` and `равенство₄`. The explanation of duality, its cross-reference to гл. II and the lead-in «Приведем доказательство…» precede `Двойственность₃`. Its proof payload runs from «Пусть» through «а тогда…». The next three sentences remain together as prose. The added proof of `Двойственность₄` answers the authors' «Проведите доказательство.» Both declarations bind the printed indexed family using `(A : ι → Set α)`. The final paragraph interpreting symmetric difference as exclusive «или» is retained, with no section-II material appended.
+
+## Formal additions outside the transcription
+
+The enclosing Lean module supplies universe levels, a carrier of elements and an index type. For (3) and (4), the elements range over the fixed ambient set on p. 19, represented by the whole carrier. Thus the empty indexed intersection denotes that ambient set. Taking the carrier to be the subtype of elements of any chosen set gives the relative reading for an arbitrary ambient set.
+
+The additional proper-subset consequence supplies witnesses both inside the subset and in its relative complement. The typed statement, proof, structural audit, mutation examples and identifications with Mathlib belong to the enclosing module. [Lean chapter](../lean/Ochevidnost/KolmogorovFominCh1S1Verbatim.lean)
