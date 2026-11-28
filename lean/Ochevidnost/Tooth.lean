@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: AGPL-3.0-only -/
-import Lean
+module
+public import Lean
 
 /-!
 # Mutation testing for stored Lean proofs
@@ -20,6 +21,7 @@ A target whose statement is closed (`closedStatement`) is reported: a fixture
 loses its proof under any mutation of its data, so such a tooth proves nothing about the definition.
 -/
 
+public section
 namespace Ochevidnost.Tooth
 open Lean Elab Command
 
@@ -272,7 +274,7 @@ end Ochevidnost.Tooth
 
 namespace Ochevidnost.Tooth.Checks
 
-def step (n : Nat) := n + 1
+@[expose] def step (n : Nat) := n + 1
 theorem step_spec (n : Nat) : step n = Nat.succ n := rfl
 theorem transitive (n : Nat) : step n = Nat.succ n := step_spec n
 
@@ -291,3 +293,5 @@ theorem independent (n : Nat) : n + 0 = n := Nat.add_zero n
 #tooth transitive by mutation step := Nat.succ
 
 end Ochevidnost.Tooth.Checks
+
+end
