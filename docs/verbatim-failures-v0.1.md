@@ -1,5 +1,7 @@
 # Baseline Failure Ledger: Verbatim UTF-8 Kolmogorov–Fomin Texts on v0.1 Compiler
 
+> **Historical document: the retired Rust prototype.** The compiler measured here (`ochevidnost elaborate`) is the wave-one Rust crate, which has been removed from the repository; these results cannot be reproduced from the current tree. The crate is last present at commit `1fc8d71` (`git show 1fc8d71:src/`). The current front end runs inside Lean and is described in the README.
+
 Generated automatically by feeding the clean UTF-8 visual transcriptions in [`texts/verbatim/`](../texts/verbatim/) directly into the Wave 1 Rust compiler (`ochevidnost elaborate`) without paraphrasing.
 
 (Note: an initial `pdftotext` extraction contained broken Type-1 font CMap control bytes, caught independently by `Kimi` and `GPT-6.2 Astra` during Wave 2 Pass 1; those files were replaced with visual UTF-8 transcriptions checked against the 300-DPI page scans before running this ledger.)
