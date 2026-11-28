@@ -1,9 +1,11 @@
 //! Glushkov's Other Half: Finite Counterexample & Refutation Engine
 //! («вместе с построением опровергающих примеров», Кибернетика №2, 1970).
 //!
-//! Before or when an obviousness obligation fails in Lean, `refute` searches
-//! finite domains (`ℝ` rational grid, `ℝ²`, and subsets of `Fin 3`) to exhibit
-//! a concrete refuting example in Russian and as a Lean 4 refutation witness.
+//! Runs in Rust prior to Lean elaboration on `FormsStructure` metric-space
+//! candidates and set-algebra equations, searching finite domains (`ℝ` grid,
+//! `ℝ²`, and subsets of `Fin 3`) to exhibit a concrete refuting example in
+//! Russian and as a Lean 4 refutation witness. (It does not inspect Lean goals;
+//! Lean-side counterexample search lives in `lean/Ochevidnost/`.)
 
 use std::collections::HashMap;
 
