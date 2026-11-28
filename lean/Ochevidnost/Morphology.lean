@@ -129,6 +129,10 @@ run_cmd do
   unless accusative "новый" "элемент" && !accusative "нового" "элемент" &&
       accusative "нового" "ученика" && !accusative "новый" "ученика" do
     throwError "masculine singular accusative agreement failed"
+  unless hasCase (readingMask "одного" &&& readingMask "элемента") .gen &&
+      hasCase (readingMask "содержащего" &&& readingMask "множества") .gen &&
+      !hasCase (readingMask "содержащей" &&& readingMask "множества") .gen do
+    throwError "genitive agreement failed under the relative clause"
   unless readingMask "всё" != readingMask "все" &&
       (readingMask "новых" &&& cell .prep .pl .neut .animate) != 0 &&
       (readingMask "порождёнными" &&& cell .instr .pl .fem .inanimate) != 0 do

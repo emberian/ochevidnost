@@ -40,6 +40,20 @@ VES = {
     "instr-m": "всем", "instr-f": "всей / всею", "instr-n": "всем", "instr-pl": "всеми",
     "prep-m": "всём", "prep-f": "всей", "prep-n": "всём", "prep-pl": "всех",
 }
+# Один has the same agreement cells but an irregular citation form.
+ODIN = {
+    "nom-m": "один", "nom-f": "одна", "nom-n": "одно", "nom-pl": "одни",
+    "gen-m": "одного", "gen-f": "одной", "gen-n": "одного", "gen-pl": "одних",
+    "dat-m": "одному", "dat-f": "одной", "dat-n": "одному", "dat-pl": "одним",
+    "acc-m": "один / одного", "acc-f": "одну", "acc-n": "одно", "acc-pl": "одни / одних",
+    "instr-m": "одним", "instr-f": "одной / одною", "instr-n": "одним", "instr-pl": "одними",
+    "prep-m": "одном", "prep-f": "одной", "prep-n": "одном", "prep-pl": "одних",
+}
+# Like русск-ий, participles in -щ-ий take и in the instrumental and
+# plural. After щ, the unstressed vowel in -ого, -ому, -ой, -ом, -ое is е.
+PARTICIPLES = ("содержащий", "содержащийся", "принадлежащий", "состоящий")
+SIBILANT_ENDINGS = {"ого": "его", "ому": "ему", "ой": "ей", "ом": "ем", "ое": "ее"}
+
 # Ordinary verb forms used by the chapter, without nominal agreement.
 VERBS = {
     "нести": "нёс несла несло несли",
@@ -131,8 +145,9 @@ def read_data(directory):
 
     # Include mathematical words, paradigms used as inflectional models, and
     # representative animate nouns for accusative agreement.
-    words = {**paradigms["words"], "весь": {"pos": "adj", "forms": VES}}
-    wanted = set(ANALOGIES) | set(MODELS) | {"ученик", "кот", "читатель", "весь", "книга"}
+    words = {**paradigms["words"], "весь": {"pos": "adj", "forms": VES},
+             "один": {"pos": "adj", "forms": ODIN}}
+    wanted = set(ANALOGIES) | set(MODELS) | {"ученик", "кот", "читатель", "весь", "один", "книга"}
     for lemma, word in words.items():
         forms = list(cells(lemma, word))
         if lemma in wanted or any(form in domain for form, _ in forms):
@@ -150,6 +165,13 @@ def read_data(directory):
             new_stem = lemma.removesuffix(ending)
             for form, bits in forms:
                 add(lemma, word["pos"], new_stem + form[len(stem):], bits)
+
+    for lemma in PARTICIPLES:
+        postfix = "ся" if lemma.endswith("ся") else ""
+        stem = lemma.removesuffix(postfix).removesuffix("ий")
+        for form, bits in cells("русский", words["русский"]):
+            ending = form.removeprefix("русск")
+            add(lemma, "adj", stem + SIBILANT_ENDINGS.get(ending, ending) + postfix, bits)
 
     for lemma, forms in VERBS.items():
         for form in [lemma, *forms.split()]:
