@@ -115,7 +115,11 @@ macro "#refute_metric " law:term " on " points:term " using " eval:term : comman
 def squaredQ (x y : ℚ) : Option ℚ := some ((x - y) ^ 2)
 def directedQ (x y : ℚ) : Option ℚ := some (|x - y| + x - y)
 
+/-- info: Нарушена аксиома треугольника: x = 0, y = 1, z = 2, ρ(x,z) = 4 > 1 + 1 = 2. -/
+#guard_msgs in
 #refute_metric .triangle on ([0, 1, 2] : List ℚ) using squaredQ
+/-- info: Нарушена симметрия: x = 0, y = 1, ρ(x,y) = 0 ≠ 2 = ρ(y,x). -/
+#guard_msgs in
 #refute_metric .symmetry on ([0, 1, 2] : List ℚ) using directedQ
 
 theorem squared_not_triangle :
@@ -181,6 +185,8 @@ theorem halfQ_agrees (x y : Fin 2 → ℚ) (q : ℚ) (h : halfQ x y = some q) :
       rw [ha', hb']
       exact_mod_cast h
 
+/-- info: Нарушена аксиома треугольника: x = ![0, 0], y = ![1, 0], z = ![1, 1], ρ(x,z) = 4 > 1 + 1 = 2. -/
+#guard_msgs in
 #refute_metric .triangle on (grid [0, 1] 2) using halfQ
 
 theorem half_not_triangle :
@@ -190,6 +196,17 @@ theorem half_not_triangle :
   intro x y h
   funext i
   exact Rat.cast_injective (congrFun h i)
+
+/-- Irrational evaluations stay outside the comparison; rational fractional roots survive. -/
+example : sqrtExact? 2 = none ∧ sqrtExact? (1 / 4) = some (1 / 2) := by decide +kernel
+
+/-- In one dimension the scalar witness can be rescaled to fractional coordinates. -/
+example : (search .triangle (grid [0, 1 / 2, 1] 1) (fun x y => squaredQ (x 0) (y 0))).isSome := by
+  decide +kernel
+
+/-- A projection misses distinct three-dimensional points sharing their first coordinate. -/
+example : (search .identity (grid [0, 1] 3) (fun x y => some |x 0 - y 0|)).isSome := by
+  decide +kernel
 
 /-! ### С. 56. При какой размерности существует максимум? -/
 
@@ -221,5 +238,13 @@ but still supplies no index attaining that value. Every other default violates a
 theorem empty_fallback_identity_iff (c : ℝ) :
     (∀ x y : Fin 0 → ℝ, maxWithFallback c x y = 0 ↔ x = y) ↔ c = 0 := by
   simp [maxWithFallback]
+
+/-- Zero extends the distance to the unique empty tuple, agreeing with the product metric. -/
+theorem empty_zero_fallback_dist (x y : Fin 0 → ℝ) : maxWithFallback 0 x y = dist x y := by
+  rw [Subsingleton.elim x y, dist_self]
+  simp [maxWithFallback]
+
+/-- The zero-dimensional grid contains a point even when the alphabet is empty. -/
+example : (search .identity (grid [] 0) (fun _ _ => some 1)).isSome := by decide +kernel
 
 end Ochevidnost.Refute
